@@ -64,4 +64,3 @@ Add yours with a pull request or an issue (include `freebsd-setup --report`).
 | Machine | FreeBSD | Desktop | Notes |
 |---|---|---|---|
 | QEMU/KVM virtual machine (q35, OVMF) | 15.1 | console only (as expected) | the automated test machine; installer and all setup stages pass |
-| a test laptop (an Intel CPU, an Intel GPU + an NVIDIA GPU) | 15.1 | not yet reported | profile and notes: [hardware/laptop-a.md](hardware/laptop-a.md) |
