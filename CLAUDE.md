@@ -5,11 +5,12 @@ the **official** FreeBSD 15 install image into a ready-to-use desktop: KDE Plasm
 and/or Hyprland with the Caelestia shell. No custom ISO: everything is scripts,
 packages and small compatibility shims on top of stock FreeBSD.
 
-**Goal:** a friendly, preconfigured, modern FreeBSD desktop that works out of the
-box the way Linux, Linux or Linux do. **Current state:** it installs and
-boots to a desktop, but the desktop is not yet usable day to day. The open work,
-its priorities and the development VM are described in
-[docs/HANDOFF.md](docs/HANDOFF.md). Read it before starting anything.
+The goal is a friendly, preconfigured FreeBSD desktop that works out of the box
+the way Linux, Linux or Linux do. What does not work, and why, is in the
+README's comparison table and [docs/HARDWARE.md](docs/HARDWARE.md); keep both
+true when behaviour changes. Many desktop-side pieces (power profiles, Date &
+Time, lock before suspend, the Caelestia lock screen) have run in a VM over
+D-Bus and SSH but not yet on a real screen.
 
 ## Layout
 
@@ -24,7 +25,7 @@ its priorities and the development VM are described in
 | `lib/wizard.sh`, `lib/ui.sh` | Questions, and how answers resolve into `WANT_KDE`, `DISPLAY_MANAGER`, ... |
 | `files/` | Files installed onto the system: helper commands in `files/bin`, rc scripts in `files/rc.d`, configs. |
 | `caelestia/` | Builds the Caelestia shell from source for FreeBSD, with shims for Linux-only pieces. |
-| `tests/` | Fixture-based tests (run anywhere) and a QEMU end-to-end installer test. |
+| `tests/` | Fixture-based tests (run anywhere), a QEMU end-to-end installer test and a development VM. |
 
 ## Rules that are easy to break
 
@@ -64,13 +65,27 @@ sh tests/pkg-retry-test.sh      # broken package downloads are retried
 sh tests/efiboot-test.sh        # reading efibootmgr -v (FreeBSD 15 and later layouts)
 sh tests/timedate-test.sh       # timedate1 D-Bus service for KDE's Date & Time (needs python3-gobject, dbus)
 shellcheck -s sh -S warning -e SC1090,SC1091,SC2034,SC2154,SC3043 \
-  setup.sh install.sh bootstrap.sh lib/*.sh stages/*.sh files/bin/* files/rc.d/*
+  setup.sh install.sh bootstrap.sh lib/*.sh stages/*.sh files/bin/* \
+  caelestia/build.sh files/rc.d/* tests/*.sh tests/vm/*.sh files/shell/fbs-terminal-greeting
+shellcheck -s bash -S warning files/shell/bash.bashrc
 sh tests/vm/run-iso-test.sh FreeBSD-15.1-RELEASE-amd64-disc1.iso tests/install-erase-kde.conf
 ```
 
-The first nine run on Linux. The last one installs FreeBSD in QEMU through the
-serial console (slow: mostly package downloads); it proves the installer and stages
-finish, not that the desktop works: a plain QEMU guest has no KMS graphics.
+Everything but the last line runs on Linux, as CI does. The last one installs
+FreeBSD in QEMU through the serial console (slow: mostly package downloads); it
+proves the installer and stages finish, not that the desktop works: a plain
+QEMU guest has no KMS graphics. On an Linux-style host pass
+`OVMF_CODE=/usr/share/edk2/x64/OVMF_CODE.4m.fd OVMF_VARS=/usr/share/edk2/x64/OVMF_VARS.4m.fd`.
+
+On FreeBSD only: `sh tests/ui-test.sh` (installer dialogs, real key presses)
+and `sh tests/as-user-test.sh USER` (as root, from a terminal).
+
+For work on stages and services, `tests/vm/dev-vm.sh` keeps an installed image
+as a read-only base and boots throwaway overlays with SSH on 127.0.0.1:2222
+(`base`, `start`, `ssh`, `sync`, `stop`, `reset`; see its header). On real
+hardware, `tests/desktop-probe.sh`, run inside a desktop session, records what
+the desktop can see (power, sensors, sleep, D-Bus services, logs) with
+addresses and serials removed.
 
 New hardware logic gets a fixture: `sh tests/collect-fixture.sh NAME` on the
 machine records it into `tests/fixtures/NAME/`.
@@ -100,3 +115,33 @@ fetch -qo- https://raw.githubusercontent.com/nimonht/FreeBSD-setup/BRANCH/bootst
 - There is no systemd, logind, NetworkManager, BlueZ, UPower power profiles,
   udev or cgroups. ConsoleKit2, seatd, devd, `libudev-devd` and UPower (battery
   only) exist. Most "missing feature" reports trace back to one of these.
+- What the desktops actually call, read from source (Plasma 6.8.3, Quickshell
+  0.3.2, Caelestia shell v2.5.0; recheck when these change):
+  - Power profiles: PowerDevil and Quickshell read only
+    `org.freedesktop.UPower.PowerProfiles` (our `files/power-profiles/`). Do
+    not add a D-Bus activation file for it: PowerDevil treats an activatable
+    name as supported, and dbus-daemon stalls 25 s when the service exits.
+  - Caelestia's network panel runs `nmcli` (`services/Nmcli.qml`) and reads
+    `/sys/class/net`; its Bluetooth panel uses BlueZ over D-Bus through
+    Quickshell. Its session and launcher actions go to login1 unless the
+    command is not one of the names it intercepts, which is why
+    `files/caelestia/shell.json` uses full commands. A JSON array in
+    `shell.json` replaces the whole default list.
+  - KDE: `plasma-nm`, `bluez-qt` and `bluedevil` are not in ports, so Plasma
+    has no network or Bluetooth applet (NetworkMgr is the tray tool).
+    `networkmanager-shim` is a build-time stub with no daemon. System
+    Monitor's Processes page uses sysctl and works; the Applications page
+    needs cgroups and cannot. ksystemstats has no lm-sensors plugin, and its
+    GPU page only sees NVIDIA cards (`nvidia-smi`). Discover has no AppStream
+    catalogue for FreeBSD's package repositories.
+- Hibernate (S4) does not exist on FreeBSD amd64 (only S4BIOS, which almost no
+  machine has); never offer it. `zzz` is suspend to RAM.
+- `dmesg` needs root: `stages/security.sh` sets
+  `security.bsd.unprivileged_read_msgbuf=0`. Write `doas dmesg` in user docs.
+- The login shell is never changed. fish as login shell breaks `as_user`
+  (`su -c` with `PATH=...`); zsh as login shell drops `~/.profile` from
+  desktop sessions. Terminal styles run inside the terminal app only.
+- Caelestia is built from source; `pkg upgrade` does not update it.
+  `doas freebsd-setup caelestia` rebuilds the newest release tag and
+  refreshes the dotfiles (upstream `main`). `sysup` says when the packages it
+  was built against have changed.
