@@ -47,7 +47,7 @@ Stages, in order (each one skips itself when it does not apply):
   kde        KDE Plasma 6
   hyprland   Hyprland, its tools and session
   caelestia  Caelestia shell + dotfiles for Hyprland (built for FreeBSD)
-  branding   LumenBSD look: boot menu, wallpaper, login screen, About page
+  branding   LunaBSD look: boot menu, wallpaper, login screen, About page
   terminal   optional ready-made terminal: fish, zsh or bash, prompt, fastfetch
   input      fcitx5 input methods (Vietnamese, Chinese, Japanese, Korean...)
   printing   CUPS printing, network printer discovery, scanners
@@ -92,7 +92,7 @@ case "$HW_OSREL" in 1[5-9].*) ;; *) die "FreeBSD 15 or newer is required (this i
 if [ -f "$FBS_CONF" ]; then
 	. "$FBS_CONF"
 	# Installed before the terminal style existed: keep the plain terminal
-	# unless a user picks a style.
+	# unless the owner picks a style.
 	grep -q '^TERMINAL_STYLE=' "$FBS_CONF" || TERMINAL_STYLE=none
 fi
 [ -n "$CONFIG_FILE" ] && . "$CONFIG_FILE"
