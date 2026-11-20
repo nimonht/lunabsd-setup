@@ -1,12 +1,16 @@
-# FreeBSD-setup
+# LumenBSD (repository: FreeBSD-setup)
 
-A guided installer (`install.sh`) and desktop setup wizard (`setup.sh`) that turn
-the **official** FreeBSD 15 install image into a ready-to-use desktop: KDE Plasma
-and/or Hyprland with the Caelestia shell. No custom ISO: everything is scripts,
-packages and small compatibility shims on top of stock FreeBSD.
+LumenBSD is a desktop distribution of FreeBSD 15: a live ISO (KDE Plasma from
+RAM, `iso/`), a graphical installer (`installer/`, PyQt6 + QML), and the setup
+that turns FreeBSD into a desktop (`setup.sh`, `stages/`): KDE Plasma and/or
+Hyprland with the Caelestia shell. Underneath it is stock FreeBSD: no kernel
+or base patches, only packages, scripts and small compatibility shims. The
+text installer (`install.sh`) still runs from FreeBSD's own install media
+(`bootstrap.sh`); the graphical installer runs that same `install.sh`.
 
 The goal is a friendly, preconfigured FreeBSD desktop that works out of the box
-the way Linux, Linux or Linux do. What does not work, and why, is in the
+the way Linux, Linux or Linux do ([docs/DISTRO.md](docs/DISTRO.md) is the
+roadmap). What does not work, and why, is in the
 README's comparison table and [docs/HARDWARE.md](docs/HARDWARE.md); keep both
 true when behaviour changes. Many desktop-side pieces (power profiles, Date &
 Time, lock before suspend, the Caelestia lock screen) have run in a VM over
@@ -16,6 +20,10 @@ D-Bus and SSH but not yet on a real screen.
 
 | Path | What it is |
 |---|---|
+| `distro.conf` | The distribution's name, version, FreeBSD release, live package branch, ISO label. Everything reads it; renaming happens here. |
+| `iso/` | The live ISO: `build.sh` (on FreeBSD), `build-in-vm.sh` (from Linux/CI), `packages.txt`, `size.py`, the ramdisk (`ramdisk/`), boot menu (`boot/`), live session (`live/`). See docs/BUILDING.md. |
+| `installer/` | The graphical installer: `lumen_installer/backend.py` (pure Python, tested), `app.py` (Qt glue), `qml/` (pages), `lumen-wifi` (Wi-Fi helper). |
+| `branding/`, `lib/branding.sh` | Logo, wallpaper, boot menu art, and the code that installs them (also `stages/branding.sh`). |
 | `bootstrap.sh` | The one-liner entry: downloads the repo, runs `install.sh` on the live USB or `setup.sh` on an installed system. `FBS_REF=<branch>` picks a branch. |
 | `install.sh` | Guided installer (ZFS, whole disk or next to other systems, optional GELI). Ends by running `setup.sh --chroot` inside the new system. |
 | `setup.sh` | Runs the stages in `stages/` in order. `setup.sh STAGE...` runs only some. |
@@ -29,6 +37,16 @@ D-Bus and SSH but not yet on a real screen.
 
 ## Rules that are easy to break
 
+- **One installer backend.** The graphical installer only asks questions and
+  shows progress; `install.sh --probe` tells it the facts and
+  `install.sh --config FILE --yes` does the work. Never reimplement a disk,
+  boot or encryption decision in Python or QML; extend `--probe` instead.
+  Validation in `backend.py` mirrors `install.sh` (tests check it).
+- **The live ISO decides hardware at boot** (`iso/live/lumen_live`), like the
+  installed system; nothing hardware-specific is baked into the image.
+- **The name "FreeBSD" is a trademark**: user-facing identity is
+  `$DISTRO_NAME` from `distro.conf`. FreeBSD's own technical names stay
+  (`/EFI/freebsd`, the `FreeBSD` firmware entry, `freebsd-update`).
 - **POSIX `sh` only** (FreeBSD `/bin/sh`), tabs for indentation. No bashisms;
   `local` is the one tolerated extension. CI runs ShellCheck with `-s sh`.
 - **Two targets.** `FBS_TARGET=live` is a running system; `FBS_TARGET=chroot` is a
@@ -64,14 +82,24 @@ sh tests/limine-test.sh         # never edit a checksum-protected limine.conf
 sh tests/pkg-retry-test.sh      # broken package downloads are retried
 sh tests/efiboot-test.sh        # reading efibootmgr -v (FreeBSD 15 and later layouts)
 sh tests/timedate-test.sh       # timedate1 D-Bus service for KDE's Date & Time (needs python3-gobject, dbus)
+python3 tests/installer-test.py # graphical installer logic: probe parsing, checks, answers file (sourced by sh)
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software python3 installer/lumen-installer --screenshots /tmp/shots
+                                # every installer page renders; fails on any QML warning (pip install PyQt6)
+python3 iso/size.py             # live image size from FreeBSD's package catalogue
 shellcheck -s sh -S warning -e SC1090,SC1091,SC2034,SC2154,SC3043 \
   setup.sh install.sh bootstrap.sh lib/*.sh stages/*.sh files/bin/* \
-  caelestia/build.sh files/rc.d/* tests/*.sh tests/vm/*.sh files/shell/fbs-terminal-greeting
+  caelestia/build.sh files/rc.d/* tests/*.sh tests/vm/*.sh files/shell/fbs-terminal-greeting \
+  iso/*.sh iso/ramdisk/init.sh iso/ramdisk/rc iso/live/lumen_live iso/live/lumen-installer-session \
+  iso/live/rc.local installer/lumen-wifi
 shellcheck -s bash -S warning files/shell/bash.bashrc
 sh tests/vm/run-iso-test.sh FreeBSD-15.1-RELEASE-amd64-disc1.iso tests/install-erase-kde.conf
 ```
 
-Everything but the last line runs on Linux, as CI does. The last one installs
+Everything but the last line runs on Linux, as CI does. The ISO:
+`sh iso/build-in-vm.sh` (Linux, QEMU; KVM makes it fast) or `doas sh iso/build.sh`
+(FreeBSD), then `sh tests/vm/run-live-test.sh iso/out/lumenbsd-*.iso uefi`, which
+boots it to the installer session (QEMU has no KMS, so never to KDE) and saves a
+screenshot. The live KDE session can only be tested on real hardware. The last one installs
 FreeBSD in QEMU through the serial console (slow: mostly package downloads); it
 proves the installer and stages finish, not that the desktop works: a plain
 QEMU guest has no KMS graphics. On an Linux-style host pass
@@ -98,6 +126,20 @@ fetch -qo- https://raw.githubusercontent.com/nimonht/FreeBSD-setup/BRANCH/bootst
 
 ## Facts worth knowing before changing things
 
+- The live ISO boots a ramdisk that copies `lumen/system.zfs` into a ZFS pool
+  `lumenlive` in memory and re-roots into it (another system's method). Reading the
+  system from the stick instead does not work: `reboot -r` force-unmounts
+  everything except init's temporary copy (sys/kern/kern_shutdown.c,
+  kern_reroot), so it needs RAM of about the image size (4 GB minimum).
+  `install.sh` treats a `lumenlive` root as live media and never offers the
+  disk carrying the `iso9660/$ISO_LABEL` label.
+- `drm-kmod` and `nvidia-drm-kmod` are separate meta packages and have
+  pointed at different DRM versions (6.12 and 5.15), which conflict. The ISO
+  build and `stages/drivers.sh` install NVIDIA's module for drm-kmod's version
+  (`nvidia-drm-612-kmod`).
+- `lumenbsd_osrelease` (rc.d) rewrites `/var/run/os-release` after FreeBSD's
+  `os-release` script: `ID=lumenbsd`, `ID_LIKE=freebsd`, FreeBSD's version in
+  `FREEBSD_VERSION` and `PRETTY_NAME`.
 - The installed copy of this repo lives in `/usr/local/share/freebsd-setup`;
   `freebsd-setup` is a symlink to its `setup.sh`. Saved answers:
   `/usr/local/etc/freebsd-setup.conf`. Log: `/var/log/freebsd-setup.log`.
