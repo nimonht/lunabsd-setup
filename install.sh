@@ -37,6 +37,7 @@ FBS_LIB="$REPO_DIR/lib"
 . "$FBS_LIB/hw.sh"
 . "$FBS_LIB/ui.sh"
 . "$FBS_LIB/wizard.sh"
+. "$FBS_LIB/secureboot.sh"
 . "$FBS_LIB/defaults.conf"
 
 LOG=/tmp/freebsd-install.log
@@ -67,6 +68,8 @@ HOSTNAME_NEW="" USERNAME="" USER_FULLNAME="" USER_PASSWORD="" ROOT_PASSWORD=""
 USER_PASSWORD_HASH="" ROOT_PASSWORD_HASH=""
 TIMEZONE="" RTC_LOCAL="auto" BOOT_DEFAULT="keep" BOOT_INTEGRATION="yes"
 ENCRYPT=no ENCRYPT_PASSPHRASE=""
+# auto: keep Secure Boot working when it is on (docs/SECUREBOOT.md); off: never
+SECURE_BOOT=auto
 WIZ_LANG="" DESKTOP_LANGUAGE=""
 MIN_GB=30
 [ -n "$CONFIG_FILE" ] && . "$CONFIG_FILE"
@@ -721,11 +724,37 @@ EOF
 	wiz_summary_text
 	{ [ "$INSTALL_MODE" = alongside ] || [ -n "${OTHER_SYSTEM:-}" ]; } &&
 		printf 'Boot:        %s%s\n' "$( [ "$BOOT_DEFAULT" = freebsd ] && echo "FreeBSD starts first" || echo "current default kept")" "${BOOT_SUMMARY:-}"
+	case "$SB_PLAN" in
+	shim) echo "Secure Boot: stays on; at the first start you confirm this computer's key once, with a code shown at the end" ;;
+	own) echo "Secure Boot: the firmware is in Setup Mode: this computer's own keys are enrolled (with Microsoft's, for Windows and graphics cards); Secure Boot is then on" ;;
+	*) [ "$SB_STATE" = on ] && echo "Secure Boot: on, and cannot be kept ($SB_WHY): switch it off in the firmware settings, or the new system will not start" ;;
+	esac
 	return 0
 }
 
-# Encrypted Windows (BitLocker): with Secure Boot off, which FreeBSD needs,
-# Windows asks for its recovery key once; started from FreeBSD's menu
+# Secure Boot (docs/SECUREBOOT.md). SB_STATE: on, off, setup (Setup Mode)
+# or unsupported. SB_PLAN: shim (the new system starts through Linux's
+# Microsoft-signed shim and a loader signed with this computer's key, which
+# the user confirms once at the first start), own (Setup Mode: this
+# computer's keys and Microsoft's are enrolled) or none. SB_WHY: why
+# Secure Boot is on but cannot be kept.
+sb_decide() {
+	SB_STATE=$(sb_state) SB_PLAN=none SB_WHY="" SB_CODE=""
+	case "$SECURE_BOOT" in
+	auto) ;;
+	off) [ "$SB_STATE" = on ] && SB_WHY="SECURE_BOOT=off in the answers"; return 0 ;;
+	*) die "SECURE_BOOT must be auto or off (got '$SECURE_BOOT')" ;;
+	esac
+	SB_PLAN=$(sb_plan "$SB_STATE")
+	[ "$SB_PLAN" = none ] && return 0
+	if ! command -v uefisign >/dev/null 2>&1 || ! sb_py guid >/dev/null 2>&1; then
+		SB_PLAN=none SB_WHY="this installer cannot sign the boot loader (python3 is missing)"
+	fi
+	return 0
+}
+
+# Encrypted Windows (BitLocker): with Secure Boot off, which FreeBSD then
+# needs, Windows asks for its recovery key once; started from FreeBSD's menu
 # (key L) it may ask every time. Say so before anything is written.
 bitlocker_note() {
 	HAS_BITLOCKER=no
@@ -733,6 +762,11 @@ bitlocker_note() {
 	_skip=""; [ "$INSTALL_MODE" = erase ] && _skip=$INSTALL_DISK
 	bitlocker_found "$_skip" || return 0
 	HAS_BITLOCKER=yes
+	# Secure Boot stays on: Windows starts as before.
+	if [ "$SB_PLAN" = shim ]; then
+		say "note: Windows is BitLocker-encrypted. Secure Boot stays on, so it starts as before; started from FreeBSD's menu (key L) it may ask for its recovery key"
+		return 0
+	fi
 	[ "$UI_MODE" = auto ] && { say "note: Windows is BitLocker-encrypted; have its recovery key ready"; return 0; }
 	ui_yesno "Windows is encrypted (BitLocker)" "Windows on this computer is encrypted with BitLocker.
 
@@ -998,6 +1032,11 @@ do_boot() {
 		else
 			boot_integrate
 		fi
+		EFI_START=EFI/freebsd/loader.efi
+		if [ "$SB_PLAN" != none ] && ! sb_boot; then
+			SB_PLAN=none
+			warn "Secure Boot could not be set up (details: /var/log/freebsd-install.log). Switch Secure Boot off in the firmware settings to start $DISTRO_NAME; later, run: doas secureboot enable"
+		fi
 		if [ "$HW_BOOT" = UEFI ]; then efi_entry; fi
 		umount "$MNT/boot/efi"
 	fi
@@ -1007,6 +1046,41 @@ do_boot() {
 			run gpart bootcode -b "$MNT/boot/pmbr" -p "$MNT/boot/gptzfsboot" -i "$_bi" "$INSTALL_DISK"
 		fi
 	fi
+}
+
+# Secure Boot: this computer's keys (kept in the new system, root only), the
+# loader signed with them, and either shim with a request to add the key to
+# its list (confirmed with SB_CODE at the first start) or, in Setup Mode,
+# the keys enrolled in the firmware.
+sb_boot() {
+	_k="$MNT$SB_KEYS"
+	_log "secure boot: $SB_PLAN (firmware: $SB_STATE)"
+	sb_keys "$_k" "$HOSTNAME_NEW" >> "$LOG" 2>&1 || return 1
+	if [ "$SB_PLAN" = shim ]; then
+		mkdir -p "$MNT$SB_SHARE"
+		if sb_shim_ok "$SB_SHARE"; then
+			cp "$SB_SHARE/shimx64.efi" "$SB_SHARE/mmx64.efi" "$MNT$SB_SHARE/"
+		else
+			sb_fetch_shim "$MNT$SB_SHARE" >> "$LOG" 2>&1 || return 1
+		fi
+	fi
+	sb_sign_loader "$_k" "$MNT/boot/loader.efi" "$_k/loader.efi" >> "$LOG" 2>&1 || return 1
+	_fb=no; [ "$INSTALL_MODE" = erase ] && _fb=yes
+	sb_install_chain "$MNT/boot/efi" "$_k/loader.efi" "$_k" "$SB_PLAN" "$_fb" "$MNT$SB_SHARE" || return 1
+	sb_sha256 "$MNT/boot/loader.efi" > "$_k/loader.sha256"
+	printf '# Written by FreeBSD-setup\nMODE=%s\nFALLBACK=%s\n' "$SB_PLAN" "$_fb" > "$_k/mode"
+	if [ "$SB_PLAN" = shim ]; then
+		EFI_START=EFI/freebsd/shimx64.efi
+		sb_mok_has "$_k/db.cer" && return 0
+		SB_CODE=$(sb_code)
+		sb_mok_request "$_k/db.cer" "$SB_CODE" >> "$LOG" 2>&1 || {
+			SB_CODE=""
+			warn "could not ask shim to add this computer's key; at the first start choose 'Enroll key from disk' and the file EFI/freebsd/$SB_KEYFILE (docs/SECUREBOOT.md)"
+		}
+	else
+		sb_enroll_own "$_k" >> "$LOG" 2>&1 || return 1
+	fi
+	return 0
 }
 
 # Numbers of the firmware entries named "FreeBSD" that start the loader on
@@ -1026,7 +1100,7 @@ efi_entry() {
 	done
 	_old=$(efibootmgr | awk -F': *' '/^BootOrder/ { gsub(/ /, "", $2); print $2 }')
 	_before=$(efibootmgr | awk '/^[ +]*Boot[0-9A-Fa-f]{4}/ { sub(/^[ +]*Boot/, ""); print substr($0, 1, 4) }')
-	if efibootmgr -c -a -l "$MNT/boot/efi/EFI/freebsd/loader.efi" -L FreeBSD >> "$LOG" 2>&1; then
+	if efibootmgr -c -a -l "$MNT/boot/efi/$EFI_START" -L FreeBSD >> "$LOG" 2>&1; then
 		# The new entry is the one that was not there before.
 		_new=""
 		for _b in $(efibootmgr | awk '/^[ +]*Boot[0-9A-Fa-f]{4}/ { sub(/^[ +]*Boot/, ""); print substr($0, 1, 4) }'); do
@@ -1153,6 +1227,7 @@ do_finish() {
 #   boot    DISK LIMINE(none/yes/locked) SYSTEMD-BOOT REFIND GRUB WINDOWS CHAIN-NAME DEFAULT-NAME
 #   other   DISK NAME CHAINABLE(yes/no)     (erasing DISK: a system on another disk)
 #   bitlocker yes|no                         min_gb N
+#   secureboot STATE(on/off/setup/unsupported) PLAN(shim/own/none) WHY-NOT
 _pt() { printf '%s' "$1" | tr '\t\n' '  '; }
 probe() {
 	printf 'distro\t%s\t%s\n' "$DISTRO_NAME" "$DISTRO_VERSION"
@@ -1166,6 +1241,8 @@ probe() {
 	printf '%s\n' "$WIZ_LAYOUTS" | awk -F'|' '{ printf "layout\t%s\t%s\t%s\n", $1, $2, $3 }'
 	_bl=no; bitlocker_found && _bl=yes
 	printf 'bitlocker\t%s\n' "$_bl"
+	sb_decide
+	printf 'secureboot\t%s\t%s\t%s\n' "$SB_STATE" "$SB_PLAN" "$(_pt "$SB_WHY")"
 	for _d in $(disk_candidates); do
 		_rem=no; disk_removable "$_d" && _rem=yes
 		alongside_check "$_d"
@@ -1217,6 +1294,7 @@ ask_account
 ask_encrypt
 ask_region
 [ "$BASE_ONLY" = yes ] || ask_desktop
+sb_decide
 bitlocker_note
 ask_boot
 resolve_config
@@ -1237,6 +1315,27 @@ do_finish
 _done="$DISTRO_NAME is installed.
 
 Remove the USB stick and restart the computer."
+if [ "$SB_PLAN" = shim ] && [ -n "$SB_CODE" ]; then
+	_done="$_done
+
+Secure Boot stays on. Once, at the first start, a blue screen says
+\"Press any key to perform MOK management\": press a key, choose
+Enroll MOK, then Continue, then Yes, type this code and press Enter:
+
+    $SB_CODE
+
+then choose Reboot. (Missed it? It comes back at the next start.)"
+elif [ "$SB_PLAN" = shim ]; then
+	_done="$_done
+
+Secure Boot stays on. This computer's key is already known to shim."
+elif [ "$SB_PLAN" = own ]; then
+	_done="$_done
+
+Secure Boot: this computer's own keys are now in the firmware, next to
+Microsoft's (so Windows and graphics cards keep working). Secure Boot is on
+from the next start, if it is enabled in the firmware settings."
+fi
 if [ "$BOOT_DEFAULT" != freebsd ] && { [ "$INSTALL_MODE" = alongside ] || [ -n "${OTHER_SYSTEM:-}" ]; }; then
 	_done="$_done
 Start FreeBSD from:${BOOT_SUMMARY:-
