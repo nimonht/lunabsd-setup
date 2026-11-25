@@ -260,8 +260,26 @@ doas service netif restart
 ```
 
 If the card was never set up (no `wlans_` line in `/etc/rc.conf`), first run
-`doas sysrc wlans_iwlwifi0=wlan0 ifconfig_wlan0="WPA SYNCDHCP"`, using the
-card name from `sysctl net.wlan.devices`.
+`doas sysrc wlans_iwm0=wlan0 ifconfig_wlan0="WPA SYNCDHCP"`, using the card
+name that `sysctl net.wlan.devices` shows (`iwm0`, `iwlwifi0`, `rtw880`...),
+then `doas freebsd-setup network` (it adds your country's Wi-Fi channels,
+from the time zone) and restart.
+
+**Wi-Fi network missing from the list** (others show up): it may use a
+channel FreeBSD does not scan in your country setting. `ifconfig wlan0`
+shows the setting (`regdomain ... country ...`; FreeBSD's default is the
+United States: channels 1-11, no 5 GHz radar channels). `doas freebsd-setup
+network` sets your time zone's country; then restart. An Intel card on the
+`iwm` driver (`sysctl net.wlan.devices` shows `iwm0`) never scans channels
+12-13 or 5 GHz radar channels on many cards; the `iwlwifi` driver does:
+
+```sh
+doas fwget pci                 # the firmware for your card
+doas sysrc devmatch_blocklist+=" if_iwm"
+doas sysrc -x wlans_iwm0
+doas sysrc wlans_iwlwifi0=wlan0
+doas shutdown -r now
+```
 
 **Ethernet (Realtek) drops or is missing**: `doas pkg install realtek-re-kmod`
 and follow its message.

@@ -54,13 +54,17 @@ branding_apply() {
 	_br_put "$_b/plasma/lunabsd-wallpaper.js" \
 		"$_r/usr/local/share/plasma/shells/org.kde.plasma.desktop/contents/updates/lunabsd-wallpaper.js"
 
-	# KDE's "About this System". /etc/xdg comes before /usr/local/etc/xdg,
-	# where the kinfocenter package puts FreeBSD's.
+	# KDE's "About this System". The kinfocenter package puts FreeBSD's in
+	# /usr/local/etc/xdg, which Plasma reads before /etc/xdg
+	# (startplasma: XDG_CONFIG_DIRS=/usr/local/etc/xdg:/etc/xdg), so the
+	# About page said "FreeBSD 0.1" (seen on a real laptop). [$i] locks our
+	# entries (KDE's "immutable"): files read after this one cannot change
+	# them, and the package's file stays untouched.
 	mkdir -p "$_r/etc/xdg"
 	_t=$(mktemp) || return 1
 	cat > "$_t" <<ABOUT
 # Written by FreeBSD-setup: KDE's "About this System" page.
-[General]
+[General][\$i]
 Name=$DISTRO_NAME
 LogoPath=/usr/local/share/$DISTRO_ID/$DISTRO_ID-logo.svg
 Website=$DISTRO_URL

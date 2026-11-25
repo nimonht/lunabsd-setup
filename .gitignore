@@ -6,3 +6,5 @@ iso/out/
 iso/vm/
 tests/vm/live-work*/
 tests/vm/sb-work*/
+tests/stick-logs/
+tests/vm/live-work*.out

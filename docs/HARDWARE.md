@@ -54,7 +54,7 @@ that saves has not been measured.
 
 | Part | Works | Doesn't |
 |---|---|---|
-| Wi-Fi | Intel (`iwlwifi`, `iwm`), Realtek RTW88/RTW89, many USB adapters; newer MediaTek and Qualcomm chips in FreeBSD 15 | Broadcom (use [wifibox](https://github.com/pgj/freebsd-wifibox) or a USB adapter) |
+| Wi-Fi | Intel (`iwlwifi`; the live USB prefers it to `iwm` for the cards both drive, see below), Realtek RTW88/RTW89, many USB adapters; newer MediaTek and Qualcomm chips in FreeBSD 15 | Broadcom (use [wifibox](https://github.com/pgj/freebsd-wifibox) or a USB adapter) |
 | Ethernet | Intel, Realtek, most others. The newest Realtek chips need `doas pkg install realtek-re-kmod`, which is not installed automatically (the hardware report says when you need it) | a few very new chips |
 | Sound | Intel HDA codecs (Realtek, Conexant, Cirrus...), HDMI/DP audio, USB audio | Intel "Smart Sound"/SOF DSP audio (many 2020+ thin laptops) |
 | Touchpad | I2C HID (most laptops since 2015), PS/2 Synaptics/Elantech | |
@@ -64,6 +64,49 @@ that saves has not been measured.
 | Sleep | S3 suspend on many Intel laptops; closing the lid suspends | modern standby (S0ix)-only laptops; laptops with an NVIDIA driver installed (lid close does nothing, because resume is unreliable); hibernate |
 | Storage | NVMe, SATA in AHCI mode | Intel RST/RAID mode (switch to AHCI) |
 
+### Intel Wi-Fi: iwlwifi rather than iwm
+
+FreeBSD has two drivers for Intel Wi-Fi 7260 to 9560 cards and gives them to
+`iwm` by default. Many of these cards learn their channels from the country
+they are in; `iwm` uses only the channels the card's own memory marks valid,
+so networks on channels 12-13 (allowed in Europe and most of Asia) and on
+5 GHz radar channels (52-144) never show up. The live USB stick therefore
+uses `iwlwifi` for these cards (and `iwm` when `iwlwifi` cannot drive the
+card), and an installation keeps the driver the live system connected with.
+
+### Wi-Fi channels by country
+
+Which Wi-Fi channels may be used depends on the country. FreeBSD uses the
+United States' rules unless told otherwise: 2.4 GHz channels 1-11 and no
+5 GHz radar channels (52-144), so a network on channel 12 or 13 (allowed
+in Europe and most of Asia) or on a radar channel does not show up.
+
+- The live USB stick reads the country that the access points around
+  announce (most do) and uses its rules.
+- An installation keeps the country the live system found when Wi-Fi was
+  set up there; otherwise it uses the country of the time zone chosen in
+  the installer. Wi-Fi set up only after installing: run
+  `doas freebsd-setup network` once, then restart.
+- If no access point nearby announces a country, the United States' rules
+  stay.
+
+Which rules each country gets is in [lib/wifi-countries.txt](../lib/wifi-countries.txt):
+FreeBSD's own, except where Linux's up-to-date list shows that the country
+allows more channels (a country, for example, allows 12-13). Tested so far
+with recorded scan results (`tests/wifi-country-test.sh`) and against
+FreeBSD's own tables in a virtual machine; not yet confirmed on a real
+Wi-Fi card.
+
+## When the live USB stick starts only the installer
+
+The installer's first page says why (for example, the graphics driver did
+not start). Each start of the live system also saves a report on the stick
+itself: the folder `LUNALOGS` on its small EFI partition (FAT, readable from
+Linux, Windows and macOS), one file per start, hardware addresses and serial
+numbers removed. Attach the newest file to a bug report. On Linux,
+`sh tests/stick-logs.sh` (in this repository) copies the reports and shows
+the newest.
+
 ## Machines reported
 
 Add yours with a pull request or an issue (include `freebsd-setup --report`).
@@ -71,3 +114,4 @@ Add yours with a pull request or an issue (include `freebsd-setup --report`).
 | Machine | FreeBSD | Desktop | Notes |
 |---|---|---|---|
 | QEMU/KVM virtual machine (q35, OVMF) | 15.1 | console only (as expected) | the automated test machine; installer and all setup stages pass |
+| a test laptop (an Intel CPU, an Intel GPU + an NVIDIA GPU, an Intel Wi-Fi card Wi-Fi) | 15.1 | live USB: KDE Plasma runs (after two fixes) | Intel graphics works (`i915kms`). KDE Plasma needed `plasma6-plasma-integration-qt6` (KWin crashed in Qt without it). Wi-Fi: `iwlwifi` works; a user's networks on channels 13 and 52 were missing under FreeBSD's default US rules, the Wi-Fi country should fix this (implemented and tested with recorded scans; not yet confirmed on the laptop) |

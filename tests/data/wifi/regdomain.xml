@@ -1,0 +1,19 @@
+<regulatory-data>
+<country-codes>
+<country id="DE">
+  <isocc>276</isocc> <name>Germany</name> <rd ref="etsi"/>
+</country>
+<country id="UA">
+  <isocc>804</isocc> <name>Ukraine</name> <rd ref="none"/>
+</country>
+<country id="US">
+  <isocc>840</isocc> <name>United States</name> <rd ref="fcc"/>
+</country>
+<country id="VN">
+  <isocc>704</isocc> <name>Viet Nam</name> <rd ref="apac2"/>
+</country>
+<country id="ZW">
+  <isocc>716</isocc> <name>Zimbabwe</name> <rd ref="none"/>
+</country>
+</country-codes>
+</regulatory-data>
