@@ -8,7 +8,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 
-eval "$(sed -n '/^net_connect() {/,/^}/p;/^wifi_connect() {/,/^}/p;/^wifi_country() {/,/^}/p' "$HERE/../install.sh")"
+eval "$(sed -n '/^net_connect() {/,/^}/p;/^wifi_connect() {/,/^}/p;/^wifi_password() {/,/^}/p;/^wifi_country() {/,/^}/p' "$HERE/../install.sh")"
 
 # luna-wifi stand-in: records its calls; "connect" reads the password
 mkdir -p "$T/bin"
@@ -26,7 +26,11 @@ PATH="$T/bin:$PATH"
 export T PATH
 
 # ui stand-ins: answers come one per call from $T/answers
-answer() { _a=$(sed -n 1p "$T/answers"); sed -i.bak 1d "$T/answers"; printf '%s' "$_a"; }
+# (no answers left: the dialog is cancelled, as Esc would; a test cannot loop)
+answer() {
+	[ -s "$T/answers" ] || return 1
+	_a=$(sed -n 1p "$T/answers"); sed -i.bak 1d "$T/answers"; printf '%s' "$_a"
+}
 ui_menu() { echo "menu: $2 [$*]" >> "$T/screens"; answer; }
 ui_password() { echo "password: $2" >> "$T/screens"; answer; }
 ui_input() { echo "input: $1" >> "$T/screens"; answer; }
@@ -46,11 +50,12 @@ run() { # run NAME ANSWERS WANT-CALLS [WANT-IN-SCREENS]
 	fi
 }
 
-run "pick a secured network, type its password" "1 secret1" "connect Home Net password=secret1;" "password: Password for Home Net"
+run "pick a secured network, type its password" "1 secret12" "connect Home Net password=secret12;" "password: Password for Home Net"
 run "an open network asks no password" "2" "connect Cafe password=;"
-run "a failed connection says why, then back" "3 pw back" "connect Office password=pw;" "msg: Could not connect to Office"
-run "set the country, then pick" "country vn 1 pw" "country VN;connect Home Net password=pw;" "Wi-Fi country: US"
+run "a failed connection says why, then back" "3 password1 back" "connect Office password=password1;" "msg: Could not connect to Office"
+run "set the country, then pick" "country vn 1 password1" "country VN;connect Home Net password=password1;" "Wi-Fi country: US"
 run "back without choosing" "back" ""
+run "a password too short is asked again" "1 short secret12" "connect Home Net password=secret12;" "8 to 63 characters"
 
 echo "wifi-menu-test: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

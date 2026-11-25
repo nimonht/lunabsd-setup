@@ -12,7 +12,8 @@
 #
 # A part comes from a checkout next to this repository (../lunabsd-branding;
 # LUNABSD_SRC=DIR looks there instead) when there is one, else from GitHub:
-# the archive of its repository at the ref in components.conf.
+# the archive of its repository at the ref in components.conf, checked
+# against the SHA-256 given there (for releases: pin a commit and its sum).
 # COMPONENTS="branding caelestia" adds only those parts.
 set -eu
 
@@ -34,7 +35,12 @@ download() { # download URL FILE
 	else curl -fsSL -o "$2" "$1"; fi
 }
 
-# add_part DEST PLACE REPOSITORY REF
+sha256_of() {
+	if command -v sha256 > /dev/null 2>&1; then sha256 -q "$1"
+	else sha256sum "$1" | cut -d' ' -f1; fi
+}
+
+# add_part DEST PLACE REPOSITORY REF [SHA256]
 add_part() {
 	_local="$SRC/${3#*/}"
 	if [ -d "$_local" ]; then
@@ -43,9 +49,17 @@ add_part() {
 	fi
 	_tgz=$(mktemp)
 	download "https://github.com/$3/archive/$4.tar.gz" "$_tgz" || { rm -f "$_tgz"; die "could not download $3 $4"; }
-	mkdir -p "$1/$2"
-	tar -xzf "$_tgz" -C "$1/$2" --strip-components 1
+	if [ -n "${5:-}" ] && [ "$(sha256_of "$_tgz")" != "$5" ]; then
+		rm -f "$_tgz"
+		die "$3 $4 does not match its SHA-256 in components.conf"
+	fi
+	# into place only when complete: an interrupted run leaves no half part
+	rm -rf "$1/$2.part"
+	mkdir -p "$1/$2.part"
+	tar -xzf "$_tgz" -C "$1/$2.part" --strip-components 1 || { rm -rf "$_tgz" "$1/$2.part"; die "$3 $4: a broken archive"; }
 	rm -f "$_tgz"
+	rm -rf "${1:?}/$2"
+	mv "$1/$2.part" "$1/$2"
 }
 
 case "${1:-}" in
@@ -54,11 +68,11 @@ case "${1:-}" in
 *) DEST=$1; copy_tree "$CORE" "$DEST" ;;
 esac
 
-grep -v '^#' "$CORE/components.conf" | while read -r place repository ref; do
+grep -v '^#' "$CORE/components.conf" | while read -r place repository ref sum; do
 	[ -n "$place" ] || continue
 	case " ${COMPONENTS:-$place} " in *" $place "*) ;; *) continue ;; esac
 	if [ "$DEST" = "$CORE" ] && [ -d "$DEST/$place" ]; then
 		continue
 	fi
-	add_part "$DEST" "$place" "$repository" "$ref"
+	add_part "$DEST" "$place" "$repository" "$ref" "$sum"
 done

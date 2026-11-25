@@ -10,7 +10,8 @@
 #   sh tests/vm/dev-vm.sh start          boot a new overlay (or the existing one)
 #   sh tests/vm/dev-vm.sh gui            same, with a window (software graphics)
 #   sh tests/vm/dev-vm.sh ssh [CMD...]   log in as root (or run CMD)
-#   sh tests/vm/dev-vm.sh sync           copy the working tree to /root/fbs
+#   sh tests/vm/dev-vm.sh sync           copy the LunaBSD tree (this working tree and
+#                                        its parts: tools/compose.sh) to /root/fbs
 #   sh tests/vm/dev-vm.sh stop           power off
 #   sh tests/vm/dev-vm.sh reset          stop and throw the overlay away
 #
@@ -95,7 +96,11 @@ PY
 ssh)
 	shift; exec $SSH root@127.0.0.1 "$@" ;;
 sync)
-	(cd "$REPO" && tar --exclude=.git --exclude=tests/vm/work -cf - .) | $SSH root@127.0.0.1 'rm -rf /root/fbs && mkdir -p /root/fbs && tar -xf - -C /root/fbs'
+	# the whole LunaBSD tree (tools/compose.sh), as installations have it
+	_tree=$(mktemp -d)
+	sh "$REPO/tools/compose.sh" "$_tree/tree"
+	(cd "$_tree/tree" && tar -cf - .) | $SSH root@127.0.0.1 'rm -rf /root/fbs && mkdir -p /root/fbs && tar -xf - -C /root/fbs'
+	rm -rf "$_tree"
 	echo "copied to /root/fbs: run a stage with  sh $0 ssh 'cd /root/fbs && sh setup.sh STAGE'" ;;
 stop)
 	running || exit 0

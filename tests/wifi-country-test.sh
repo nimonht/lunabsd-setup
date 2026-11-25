@@ -42,6 +42,16 @@ is "time zone Europe/Berlin" "$(wifi_country_from_tz Europe/Berlin)" VN
 is "unknown time zone" "$(wifi_country_from_tz Mars/Olympus)" ""
 is "no time zone" "$(wifi_country_from_tz "")" ""
 
+# Network names as wpa_cli prints them (printf_encode: \xNN for bytes outside
+# ASCII, \" \\ \e \t): connecting needs the name itself, byte for byte.
+is "SSID: non-ASCII (UTF-8)" "$(wifi_ssid_unescape 'Caf\\xc3\\xa9 Zo\\xc3\\xab')" "Caf\xc3\xa9 Zo\xc3\xab"
+is "SSID: Japanese" "$(wifi_ssid_unescape '\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e')" "日本語"
+is "SSID: quote and backslash" "$(wifi_ssid_unescape 'a\"b\\c')" 'a"b\c'
+is "SSID: tab" "$(wifi_ssid_unescape 'tab\there')" "$(printf 'tab\there')"
+is "SSID: escape character" "$(wifi_ssid_unescape 'esc\ex')" "$(printf 'esc\033x')"
+is "SSID: percent sign" "$(wifi_ssid_unescape '100% free')" "100% free"
+is "SSID: plain" "$(wifi_ssid_unescape 'Home Net')" "Home Net"
+
 # The generated table: one line per country, a known domain, and the
 # domains that ifconfig binds to one country only with that country.
 bad=$(awk '!/^#/ && (NF != 4 || $1 !~ /^[A-Z][A-Z]$/ || $2 !~ /^(-|APAC|APAC2|APAC3|ETSI|ETSI2|ETSI3|FCC|FCC3|FCC4|JAPAN|KOREA|TAIWAN|ROW|NONE)$/) { print NR": "$0 }

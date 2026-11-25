@@ -337,7 +337,8 @@ wifi_connect() {
 	_wtab=$(printf '\t')
 	while :; do
 		ui_info "Wi-Fi" "Looking for Wi-Fi networks..."
-		_nets=$(luna-wifi scan 2>/dev/null)
+		# (no card any more, e.g. a USB stick pulled: an empty list, not the end)
+		_nets=$(luna-wifi scan 2>/dev/null) || _nets=""
 		set --
 		_i=0
 		while IFS="$_wtab" read -r _sig _sec _ssid; do
@@ -350,7 +351,7 @@ wifi_connect() {
 $_nets
 EOF
 		_def=1; [ "$_i" -gt 0 ] || _def=rescan
-		_cc=$(luna-wifi country 2>/dev/null)
+		_cc=$(luna-wifi country 2>/dev/null) || _cc=""
 		set -- "$@" rescan "Look again" \
 			country "Wi-Fi country: ${_cc:-not known} (change it when your network is missing)" back "Back"
 		_n=$(ui_menu "Wi-Fi" "Choose your network:" "$_def" "$@") || return 0
@@ -362,12 +363,21 @@ EOF
 		eval "_ssid=\$_ssid_$_n _sec=\$_sec_$_n"
 		_pass=""
 		if [ "$_sec" != open ]; then
-			_pass=$(ui_password "Wi-Fi" "Password for $_ssid:") || continue
+			_pass=$(wifi_password "$_ssid") || continue
 		fi
 		ui_info "Wi-Fi" "Connecting to $_ssid..."
 		_err=$(printf '%s\n' "$_pass" | luna-wifi connect "$_ssid" 2>&1) && return 0
 		ui_msg "Wi-Fi" "Could not connect to $_ssid: ${_err##*luna-wifi: }"
 	done
+}
+
+# wifi_password SSID   a Wi-Fi password: 8 to 63 characters (WPA)
+wifi_password() {
+	_p=$(ui_password "Wi-Fi" "Password for $1:") || return 1
+	while [ ${#_p} -lt 8 ] || [ ${#_p} -gt 63 ]; do
+		_p=$(ui_password "Wi-Fi" "A Wi-Fi password has 8 to 63 characters. Password for $1:") || return 1
+	done
+	printf '%s' "$_p"
 }
 
 # wifi_country   set the Wi-Fi country by hand: the live system finds it from

@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="branding/lunabsd-lockup-reverse.svg">
-    <img src="branding/lunabsd-lockup.svg" width="420" alt="LunaBSD">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nimonht/lunabsd-branding/main/lunabsd-lockup-reverse.svg">
+    <img src="https://raw.githubusercontent.com/nimonht/lunabsd-branding/main/lunabsd-lockup.svg" width="420" alt="LunaBSD">
   </picture>
 </p>
 

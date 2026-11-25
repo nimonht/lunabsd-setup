@@ -73,3 +73,13 @@ jobs:
         run: |
           pip install --quiet pyflakes
           python3 -m pyflakes lib/secureboot.py lib/wifi-countries.py tests/secureboot-test.py
+
+      # The graphical installer reads install.sh --probe, mirrors its checks
+      # and writes its answers file: its tests run against this install.sh.
+      - uses: actions/checkout@v4
+        with:
+          repository: nimonht/lunabsd-installer
+          path: lunabsd-installer
+
+      - name: Graphical installer logic (lunabsd-installer) against this install.sh
+        run: LUNABSD_TREE=$PWD python3 lunabsd-installer/tests/installer-test.py

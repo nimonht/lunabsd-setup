@@ -14,6 +14,9 @@
 #                               interface yet (iwlwifi0): a short scan on a
 #                               temporary one, which is removed again
 #   wifi_country_from_tz TZ     the country of a time zone (Europe/Berlin: DE)
+#   wifi_ssid_unescape TEXT     a network name as wpa_cli prints it (scan_results,
+#                               list_networks: \xNN for every byte outside ASCII,
+#                               \" \\ \e \n \r \t) -> the name itself
 #
 # The regulatory domain for a country comes from wifi-countries.txt (made by
 # wifi-countries.py from Linux's up-to-date database), because FreeBSD's own
@@ -58,4 +61,28 @@ wifi_country_probe() {
 wifi_country_from_tz() {
 	[ -n "$1" ] || return 0
 	awk -v tz="$1" '$1 !~ /^#/ && $3 == tz { print $1; exit }' "$WIFI_ZONETAB" 2>/dev/null
+}
+
+wifi_ssid_unescape() {
+	# printf %b understands \\ \n \r \t and \0NNN (octal); the rest becomes those
+	printf '%b' "$(printf '%s' "$1" | LC_ALL=C awk '
+	BEGIN { hex = "0123456789abcdef" }
+	{
+		out = ""; s = $0
+		while ((i = index(s, "\\")) > 0) {
+			out = out substr(s, 1, i - 1)
+			c = substr(s, i + 1, 1)
+			if (c == "x") {
+				v = (index(hex, tolower(substr(s, i + 2, 1))) - 1) * 16 + index(hex, tolower(substr(s, i + 3, 1))) - 1
+				out = out sprintf("\\0%03o", v)
+				s = substr(s, i + 4)
+				continue
+			}
+			if (c == "\"") out = out "\""
+			else if (c == "e") out = out "\\033"
+			else out = out "\\" c
+			s = substr(s, i + 2)
+		}
+		printf "%s", out s
+	}')"
 }

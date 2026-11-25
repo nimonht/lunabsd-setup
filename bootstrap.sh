@@ -41,7 +41,9 @@ rm -rf "$DIR" && mkdir -p "$DIR"
 tar -xzf /tmp/freebsd-setup.tar.gz -C "$DIR" --strip-components 1
 rm -f /tmp/freebsd-setup.tar.gz
 echo "==> Downloading the artwork and the Caelestia build"
-COMPONENTS="branding caelestia" /bin/sh "$DIR/tools/compose.sh" --in-place
+# (without them the setup still runs; those two stages say how to add them)
+COMPONENTS="branding caelestia" /bin/sh "$DIR/tools/compose.sh" --in-place ||
+	echo "Could not download the artwork or the Caelestia build; continuing without them." >&2
 
 # Running from the install media? Its root file system is read-only.
 opts=$(mount -p | awk '$2 == "/" { print $3 " ," $4 ","; exit }')
