@@ -19,19 +19,12 @@ STAMP=$(date +%Y%m%d-%H%M%S)
 SESSION=${XDG_CURRENT_DESKTOP:-none}
 NAME="fbs-probe-$(echo "$SESSION" | tr -c 'A-Za-z0-9\n' '_')-$STAMP"
 
-# Remove MAC addresses, Wi-Fi network names, serial numbers and UUIDs.
-redact() {
-	sed -E \
-		-e 's/([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}/xx:xx:xx:xx:xx:xx/g' \
-		-e 's/ssid .* channel/ssid <ssid> channel/' \
-		-e "s/(ssid[=:]? *)'[^']*'/\\1'<ssid>'/Ig" \
-		-e 's/(ssid[=:]? *)"[^"]*"/\1"<ssid>"/Ig' \
-		-e "s/(ssid[=:\" ]+)[^ ,\"'<]+/\\1<ssid>/Ig" \
-		-e 's/(psk|password|passwd|wep_key[0-9]?)([=:" ]+)[^ ,"]+/\1\2<secret>/Ig' \
-		-e 's/(serial[^=:]*[=:] *)[^ ]+/\1<serial>/Ig' \
-		-e 's/(serial number) +[^ ]+/\1 <serial>/Ig' \
-		-e 's/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/<uuid>/g'
-}
+# Remove MAC addresses, Wi-Fi network names, serial numbers and UUIDs
+# (lib/redact.sh, from this tree or the installed copy).
+for _r in "$(dirname "$0")/../lib/redact.sh" /usr/local/share/freebsd-setup/lib/redact.sh; do
+	[ -r "$_r" ] && { . "$_r"; break; }
+done
+command -v redact > /dev/null 2>&1 || { echo "desktop-probe.sh: lib/redact.sh of LunaBSD is missing" >&2; exit 1; }
 
 # section TITLE COMMAND...   run a command, record its output and exit status
 section() {

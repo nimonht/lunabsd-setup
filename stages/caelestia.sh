@@ -16,6 +16,11 @@ pkg_install quickshell cmake ninja pkgconf git python313 \
 # The plugin reads CPU/memory/network statistics through linprocfs.
 svc linux
 
+# (the build is its own repository, lunabsd-caelestia: tools/compose.sh)
+if [ ! -f "$REPO_DIR/caelestia/build.sh" ]; then
+	warn "the Caelestia build is missing ($REPO_DIR/caelestia); add it with: sh $REPO_DIR/tools/compose.sh --in-place, then: doas freebsd-setup caelestia"
+	return 0
+fi
 say "building (logs in /var/tmp/caelestia-build/*.log) - 10 to 30 minutes"
 _rcf=$(mktemp)
 { env SHELL_REF="$CAELESTIA_SHELL_REF" CLI_REF="$CAELESTIA_CLI_REF" \

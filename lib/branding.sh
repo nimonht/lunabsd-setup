@@ -32,6 +32,8 @@ _br_kv() {
 branding_apply() {
 	_r=${1:-}
 	_b="$REPO_DIR/branding"
+	# (the artwork is its own repository, lunabsd-branding: tools/compose.sh)
+	[ -d "$_b" ] || { printf '%s\n' "branding: the LunaBSD artwork is missing ($_b); add it with: sh $REPO_DIR/tools/compose.sh --in-place" >&2; return 0; }
 	_s="$_r/usr/local/share/$DISTRO_ID"
 	mkdir -p "$_s"
 	for _f in logo.svg logo-reverse.svg logo-small.svg lockup.svg lockup-reverse.svg wordmark.svg \

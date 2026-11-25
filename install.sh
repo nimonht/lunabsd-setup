@@ -313,10 +313,70 @@ Wi-Fi: choose 'Connect' to pick a network." connect \
 			retry "Retry" \
 			quit "Quit the installer") || exit 1
 		case "$_a" in
-		connect) BSDINSTALL_TMPETC=/tmp/bsdinstall_etc BSDINSTALL_CONFIGCURRENT=yes bsdinstall netconfig < /dev/tty > /dev/tty 2>&1 || true ;;
+		connect) net_connect ;;
 		quit) exit 1 ;;
 		esac
 	done
+}
+
+# net_connect   pick a network. On LunaBSD's live media Wi-Fi goes through
+# luna-wifi, the graphical installer's helper: it knows the live system's
+# Wi-Fi interface (already made, with its wpa_supplicant, which FreeBSD's own
+# dialog would fight with) and the country's channels. Elsewhere (FreeBSD's
+# install media) FreeBSD's own dialog.
+net_connect() {
+	if command -v luna-wifi > /dev/null 2>&1 && [ -n "$(luna-wifi devices 2>/dev/null)" ]; then
+		wifi_connect
+		return 0
+	fi
+	BSDINSTALL_TMPETC=/tmp/bsdinstall_etc BSDINSTALL_CONFIGCURRENT=yes bsdinstall netconfig < /dev/tty > /dev/tty 2>&1 || true
+}
+
+# wifi_connect   choose a Wi-Fi network and connect to it (luna-wifi)
+wifi_connect() {
+	_wtab=$(printf '\t')
+	while :; do
+		ui_info "Wi-Fi" "Looking for Wi-Fi networks..."
+		_nets=$(luna-wifi scan 2>/dev/null)
+		set --
+		_i=0
+		while IFS="$_wtab" read -r _sig _sec _ssid; do
+			[ -n "$_ssid" ] || continue
+			_i=$((_i + 1))
+			eval "_ssid_$_i=\$_ssid _sec_$_i=\$_sec"
+			_lock=""; [ "$_sec" = open ] || _lock="  (password)"
+			set -- "$@" "$_i" "$_ssid$_lock"
+		done <<EOF
+$_nets
+EOF
+		_def=1; [ "$_i" -gt 0 ] || _def=rescan
+		_cc=$(luna-wifi country 2>/dev/null)
+		set -- "$@" rescan "Look again" \
+			country "Wi-Fi country: ${_cc:-not known} (change it when your network is missing)" back "Back"
+		_n=$(ui_menu "Wi-Fi" "Choose your network:" "$_def" "$@") || return 0
+		case "$_n" in
+		back) return 0 ;;
+		rescan) continue ;;
+		country) wifi_country; continue ;;
+		esac
+		eval "_ssid=\$_ssid_$_n _sec=\$_sec_$_n"
+		_pass=""
+		if [ "$_sec" != open ]; then
+			_pass=$(ui_password "Wi-Fi" "Password for $_ssid:") || continue
+		fi
+		ui_info "Wi-Fi" "Connecting to $_ssid..."
+		_err=$(printf '%s\n' "$_pass" | luna-wifi connect "$_ssid" 2>&1) && return 0
+		ui_msg "Wi-Fi" "Could not connect to $_ssid: ${_err##*luna-wifi: }"
+	done
+}
+
+# wifi_country   set the Wi-Fi country by hand: the live system finds it from
+# the access points around, which not all of them announce
+wifi_country() {
+	_c=$(ui_input "Wi-Fi country" "Which Wi-Fi channels may be used depends on the country. Type your country's two-letter code, for example DE for Germany, JP for Japan, US for the United States:" "$(luna-wifi country 2>/dev/null)") || return 0
+	_c=$(printf '%s' "$_c" | tr '[:lower:]' '[:upper:]')
+	ui_info "Wi-Fi" "Setting the Wi-Fi country to $_c..."
+	_err=$(luna-wifi country "$_c" 2>&1) || ui_msg "Wi-Fi country" "${_err##*luna-wifi: }"
 }
 
 ask_disk() {
@@ -1373,7 +1433,7 @@ EOF
 
 then:  sudo update-grub                               (Linux, Linux, Linux)
 or:    sudo grub2-mkconfig -o /boot/grub2/grub.cfg    (Linux, Linux)
-More: https://github.com/nimonht/LunaBSD/blob/main/docs/DUAL-BOOT.md"
+More: https://github.com/nimonht/lunabsd-setup/blob/main/docs/DUAL-BOOT.md"
 fi
 if [ "$INSTALL_MODE" = alongside ] && [ "${LIMINE_LOCKED:-no}" = yes ]; then
 	_done="$_done
@@ -1385,7 +1445,7 @@ To add FreeBSD to it, start Linux and run:
 It prints \"Updated: ...limine.conf\" when it worked. If it prints nothing, the
 EFI partition is not at /boot: findmnt -t vfat shows where it is; use that
 folder instead of /boot. (Without limine-entry-tool:
-https://github.com/nimonht/LunaBSD/blob/main/docs/DUAL-BOOT.md)"
+https://github.com/nimonht/lunabsd-setup/blob/main/docs/DUAL-BOOT.md)"
 fi
 if [ -n "$WARNINGS" ]; then
 	_done="$_done

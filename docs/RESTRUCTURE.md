@@ -1,6 +1,13 @@
 # Splitting LunaBSD into several repositories, and shipping it as packages
 
-Status: proposal (2026-11-25). Nothing here is done yet. It is based on a map
+Status (2026-11-26): steps 1 and 2 are done, locally: five repositories
+(lunabsd-setup, -installer, -branding, -caelestia, -iso) with their history,
+composed into one tree by `tools/compose.sh`; nothing is pushed yet. When
+they are, nimonht/LunaBSD stays as the project's front page and issue
+tracker (its `DISTRO_URL` and bug links keep pointing there). Steps 3-5 are
+still to do.
+
+It is based on a map
 of how the parts of this repository depend on each other, FreeBSD's pkg
 documentation and source, and how Linux and another system organise theirs.
 

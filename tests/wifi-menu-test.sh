@@ -1,0 +1,56 @@
+#!/bin/sh
+# tests/wifi-menu-test.sh - the text installer's Wi-Fi menu (install.sh:
+# net_connect, wifi_connect, wifi_country) on LunaBSD's live media, with a
+# stand-in luna-wifi and scripted answers. That menu only runs on real Wi-Fi
+# hardware. Runs anywhere with a POSIX sh.
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd)
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+
+eval "$(sed -n '/^net_connect() {/,/^}/p;/^wifi_connect() {/,/^}/p;/^wifi_country() {/,/^}/p' "$HERE/../install.sh")"
+
+# luna-wifi stand-in: records its calls; "connect" reads the password
+mkdir -p "$T/bin"
+cat > "$T/bin/luna-wifi" <<'STUB'
+#!/bin/sh
+case "$1" in
+devices) echo iwlwifi0 ;;
+scan) printf -- '-50\twpa\tHome Net\n-60\topen\tCafe\n-70\twpa\tOffice\n' ;;
+country) [ -n "${2:-}" ] && { echo "country $2" >> "$T/calls"; echo "country $2 regdomain APAC"; exit 0; }; echo US ;;
+connect) read -r p; echo "connect $2 password=$p" >> "$T/calls"; [ "$2" != Office ] ;;
+esac
+STUB
+chmod +x "$T/bin/luna-wifi"
+PATH="$T/bin:$PATH"
+export T PATH
+
+# ui stand-ins: answers come one per call from $T/answers
+answer() { _a=$(sed -n 1p "$T/answers"); sed -i.bak 1d "$T/answers"; printf '%s' "$_a"; }
+ui_menu() { echo "menu: $2 [$*]" >> "$T/screens"; answer; }
+ui_password() { echo "password: $2" >> "$T/screens"; answer; }
+ui_input() { echo "input: $1" >> "$T/screens"; answer; }
+ui_info() { :; }
+ui_msg() { echo "msg: $2" >> "$T/screens"; }
+
+pass=0 fail=0
+run() { # run NAME ANSWERS WANT-CALLS [WANT-IN-SCREENS]
+	printf '%s\n' $2 | tr '_' ' ' > "$T/answers"
+	: > "$T/calls"; : > "$T/screens"
+	net_connect
+	calls=$(tr '\n' ';' < "$T/calls")
+	if [ "$calls" = "$3" ] && { [ -z "${4:-}" ] || grep -q -- "$4" "$T/screens"; }; then
+		pass=$((pass + 1))
+	else
+		fail=$((fail + 1)); echo "FAIL $1: calls='$calls' want '$3'"; sed 's/^/   /' "$T/screens"
+	fi
+}
+
+run "pick a secured network, type its password" "1 secret1" "connect Home Net password=secret1;" "password: Password for Home Net"
+run "an open network asks no password" "2" "connect Cafe password=;"
+run "a failed connection says why, then back" "3 pw back" "connect Office password=pw;" "msg: Could not connect to Office"
+run "set the country, then pick" "country vn 1 pw" "country VN;connect Home Net password=pw;" "Wi-Fi country: US"
+run "back without choosing" "back" ""
+
+echo "wifi-menu-test: $pass passed, $fail failed"
+[ "$fail" -eq 0 ]

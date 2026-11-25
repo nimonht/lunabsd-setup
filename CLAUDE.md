@@ -1,4 +1,26 @@
-# LunaBSD (repository: nimonht/LunaBSD, formerly FreeBSD-setup)
+# LunaBSD: lunabsd-setup, the core (split from nimonht/LunaBSD, formerly FreeBSD-setup)
+
+LunaBSD lives in several repositories (docs/RESTRUCTURE.md), each owning one
+place in a single tree that the live system and installations keep at
+`/usr/local/share/freebsd-setup`:
+
+| Repository | Place in the tree | What |
+|---|---|---|
+| `lunabsd-setup` (this one) | the root | `setup.sh`, `install.sh`, `bootstrap.sh`, `stages/`, `lib/`, `files/`, `distro.conf`, the fixture tests, the docs |
+| `lunabsd-installer` | `installer/` | the graphical installer (PyQt6 + QML), `luna-wifi` |
+| `lunabsd-branding` | `branding/` | all artwork (`make-art.py`) |
+| `lunabsd-caelestia` | `caelestia/` | builds the Caelestia shell from source |
+| `lunabsd-iso` | (builds the ISO from the tree) | the live ISO and its tests |
+
+`components.conf` names the other repositories and versions;
+`sh tools/compose.sh DEST` assembles the tree (from checkouts next to this one,
+`../lunabsd-installer` etc., when there are any; otherwise from GitHub), and
+`sh tools/compose.sh --in-place` adds the missing parts to this checkout.
+Code here must keep working when a part is missing (say how to add it).
+`lib/` is shared with the other parts at run time: its functions and
+variables are an interface (`lib/wifi.sh`, `lib/redact.sh`, `lib/live.sh` are
+used by `lunabsd-iso`; `install.sh --probe` and `--config` by
+`lunabsd-installer`).
 
 The repository was renamed; the project's internal name was not. The
 `freebsd-setup` command, `/usr/local/share/freebsd-setup`, the saved answers
@@ -6,7 +28,7 @@ and log, and the marker `Written by FreeBSD-setup` stay as they are: installed
 systems depend on them.
 
 LunaBSD is a desktop distribution of FreeBSD 15: a live ISO (KDE Plasma from
-RAM, `iso/`), a graphical installer (`installer/`, PyQt6 + QML), and the setup
+RAM, lunabsd-iso), a graphical installer (lunabsd-installer, PyQt6 + QML), and the setup
 that turns FreeBSD into a desktop (`setup.sh`, `stages/`): KDE Plasma and/or
 Hyprland with the Caelestia shell. Underneath it is stock FreeBSD: no kernel
 or base patches, only packages, scripts and small compatibility shims. The
@@ -26,9 +48,8 @@ D-Bus and SSH but not yet on a real screen.
 | Path | What it is |
 |---|---|
 | `distro.conf` | The distribution's name, version, FreeBSD release, live package branch, ISO label. Everything reads it; renaming happens here. |
-| `iso/` | The live ISO: `build.sh` (on FreeBSD), `build-in-vm.sh` (from Linux/CI), `packages.txt`, `size.py`, the ramdisk (`ramdisk/`), boot menu (`boot/`), live session (`live/`). See docs/BUILDING.md. |
-| `installer/` | The graphical installer: `luna_installer/backend.py` (pure Python, tested), `app.py` (Qt glue), `qml/` (pages and the design system: Qt's Basic style, every control drawn by our components; colours and fonts at the top of `Main.qml`), `luna-wifi` (Wi-Fi helper). |
-| `branding/`, `lib/branding.sh` | All artwork, drawn by `branding/make-art.py` (run it, commit the output); `lib/branding.sh` installs it (also `stages/branding.sh`). The rules: [docs/BRANDING.md](docs/BRANDING.md). |
+| `components.conf`, `tools/compose.sh` | The other repositories of the tree, and assembling it (above). |
+| `lib/branding.sh` | Installs the artwork of `branding/` (lunabsd-branding; also `stages/branding.sh`). |
 | `bootstrap.sh` | The one-liner entry: downloads the repo, runs `install.sh` on the live USB or `setup.sh` on an installed system. `FBS_REF=<branch>` picks a branch. |
 | `install.sh` | Guided installer (ZFS, whole disk or next to other systems, optional GELI). Ends by running `setup.sh --chroot` inside the new system. |
 | `setup.sh` | Runs the stages in `stages/` in order. `setup.sh STAGE...` runs only some. |
@@ -38,7 +59,7 @@ D-Bus and SSH but not yet on a real screen.
 | `lib/common.sh` | Helpers: `pkg_install`, `pkg_try`, `svc`, `kld_add`, `loader_set`, `sysctl_set`, `say`, `warn`. |
 | `lib/wizard.sh`, `lib/ui.sh` | Questions, and how answers resolve into `WANT_KDE`, `DISPLAY_MANAGER`, ... |
 | `files/` | Files installed onto the system: helper commands in `files/bin`, rc scripts in `files/rc.d`, configs. |
-| `caelestia/` | Builds the Caelestia shell from source for FreeBSD, with shims for Linux-only pieces. |
+| `caelestia/` | (lunabsd-caelestia) Builds the Caelestia shell from source for FreeBSD, with shims for Linux-only pieces. |
 | `tests/` | Fixture-based tests (run anywhere), a QEMU end-to-end installer test and a development VM. |
 
 ## Rules that are easy to break
@@ -48,7 +69,7 @@ D-Bus and SSH but not yet on a real screen.
   `install.sh --config FILE --yes` does the work. Never reimplement a disk,
   boot or encryption decision in Python or QML; extend `--probe` instead.
   Validation in `backend.py` mirrors `install.sh` (tests check it).
-- **The live ISO decides hardware at boot** (`iso/live/luna_live`), like the
+- **The live ISO decides hardware at boot** (lunabsd-iso: `live/luna_live`), like the
   installed system; nothing hardware-specific is baked into the image.
 - **The name "FreeBSD" is a trademark**: user-facing identity is
   `$DISTRO_NAME` from `distro.conf`. FreeBSD's own technical names stay
@@ -90,35 +111,27 @@ sh tests/efiboot-test.sh        # reading efibootmgr -v (FreeBSD 15 and later la
 sh tests/timedate-test.sh       # timedate1 D-Bus service for KDE's Date & Time (needs python3-gobject, dbus)
 sh tests/live-test.sh           # live USB: which graphics driver / why only the installer, per machine
 sh tests/wifi-country-test.sh   # Wi-Fi country: from access points' Country IE, time zone; the per-country table
-sh tests/live-wifi-test.sh      # live USB: Intel Wi-Fi driver choice (iwlwifi, iwm only for cards it drives)
-sh tests/redact-test.sh         # reports hide MAC addresses, serials, Wi-Fi names, passwords
-python3 tests/installer-test.py # graphical installer logic: probe parsing, checks, answers file (sourced by sh)
+sh tests/wifi-menu-test.sh      # text installer's Wi-Fi menu on LunaBSD media (luna-wifi), scripted answers
+sh tests/redact-test.sh         # reports hide MAC addresses, serials, Wi-Fi names, passwords (lib/redact.sh)
 python3 tests/secureboot-test.py # PE .sbat, signature lists, MOK request, authenticated variables (vs efitools, sbsigntool)
 sh tests/secureboot-sh-test.sh  # lib/secureboot.sh against a pretend firmware (keys, chain, MOK request, Setup Mode)
-QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software python3 installer/luna-installer --screenshots /tmp/shots
-                                # every installer page renders; fails on any QML warning (pip install PyQt6)
-python3 iso/size.py             # live image size from FreeBSD's package catalogue
 shellcheck -s sh -S warning -e SC1090,SC1091,SC2034,SC2154,SC3043 \
-  setup.sh install.sh bootstrap.sh lib/*.sh stages/*.sh files/bin/* \
-  caelestia/build.sh files/rc.d/* tests/*.sh tests/vm/*.sh files/shell/fbs-terminal-greeting \
-  iso/*.sh iso/ramdisk/init.sh iso/ramdisk/rc iso/live/luna_live iso/live/luna-installer-session \
-  iso/live/rc.local iso/live/luna-plasma iso/live/luna-live-report installer/luna-wifi lib/live.sh
+  setup.sh install.sh bootstrap.sh lib/*.sh stages/*.sh files/bin/* files/rc.d/* \
+  tests/*.sh tests/vm/*.sh tools/*.sh files/shell/fbs-terminal-greeting
 shellcheck -s bash -S warning files/shell/bash.bashrc
 sh tests/vm/run-iso-test.sh FreeBSD-15.1-RELEASE-amd64-disc1.iso tests/install-erase-kde.conf
-sh tests/vm/run-secureboot-test.sh iso/out/lunabsd-*.iso setup  # OVMF Setup Mode: enroll, signed starts, unsigned refused
-sh tests/vm/run-secureboot-test.sh iso/out/lunabsd-*.iso mok    # OVMF + Microsoft keys: shim, MokManager (read by OCR: tesseract), MOK request
 ```
 
-Everything but the last line runs on Linux, as CI does. The ISO:
-`sh iso/build-in-vm.sh` (Linux, QEMU; KVM makes it fast) or `doas sh iso/build.sh`
-(FreeBSD), then `sh tests/vm/run-live-test.sh iso/out/lunabsd-*.iso uefi`
-(`MEDIA=usb` for the USB-stick path), which
-boots it to the installer session (QEMU has no KMS, so never to KDE) and saves a
-screenshot. The live KDE session can only be tested on real hardware. The last one installs
+Everything but the last line runs on Linux, as CI does. The last one installs
 FreeBSD in QEMU through the serial console (slow: mostly package downloads); it
 proves the installer and stages finish, not that the desktop works: a plain
 QEMU guest has no KMS graphics. On an Linux-style host pass
 `OVMF_CODE=/usr/share/edk2/x64/OVMF_CODE.4m.fd OVMF_VARS=/usr/share/edk2/x64/OVMF_VARS.4m.fd`.
+
+The other repositories have their own tests: the installer's logic and page
+rendering (`lunabsd-installer`), the live ISO build, the live session in QEMU,
+Secure Boot with OVMF and the live system's Intel Wi-Fi choice
+(`lunabsd-iso`). They run against a composed tree (`tools/compose.sh`).
 
 On FreeBSD only: `sh tests/ui-test.sh` (installer dialogs, real key presses)
 and `sh tests/as-user-test.sh USER` (as root, from a terminal).
@@ -136,7 +149,7 @@ machine records it into `tests/fixtures/NAME/`.
 To try a branch on an installed FreeBSD machine:
 
 ```sh
-fetch -qo- https://raw.githubusercontent.com/nimonht/LunaBSD/BRANCH/bootstrap.sh | FBS_REF=BRANCH sh -s -- STAGE...
+fetch -qo- https://raw.githubusercontent.com/nimonht/lunabsd-setup/BRANCH/bootstrap.sh | FBS_REF=BRANCH sh -s -- STAGE...
 ```
 
 ## Facts worth knowing before changing things
@@ -152,7 +165,7 @@ fetch -qo- https://raw.githubusercontent.com/nimonht/LunaBSD/BRANCH/bootstrap.sh
   (the video console is primary), never on a serial line: tests log in on
   the serial console and check the result (`/var/run/luna-live/`).
 - Real-hardware starts of the live stick report themselves: the live system
-  keeps nothing, so `iso/live/luna-live-report` writes a report (driver
+  keeps nothing, so lunabsd-iso's `live/luna-live-report` writes a report (driver
   attempt, modules, Plasma's log, dmesg; addresses and serials removed) to
   `LUNALOGS/` on the EFI partition of the stick it started from, never to
   any other disk. Read it from Linux with `sh tests/stick-logs.sh` after
@@ -160,7 +173,7 @@ fetch -qo- https://raw.githubusercontent.com/nimonht/LunaBSD/BRANCH/bootstrap.sh
   (run-live-test.sh checks it); whether a driver attaches to a real card
   (firmware present, the right DRM version for the chip) only the
   hardware report shows.
-- The live image's package list is hand-picked (`iso/packages.txt`), not
+- The live image's package list is hand-picked (lunabsd-iso: `packages.txt`), not
   the `plasma6-plasma` meta package installations get. It must include
   `plasma6-plasma-integration-qt6`: without KDE's platform theme plugin Qt
   falls back to its built-in KDE theme, which with Qt 6.11 crashes KWin
@@ -206,7 +219,7 @@ fetch -qo- https://raw.githubusercontent.com/nimonht/LunaBSD/BRANCH/bootstrap.sh
   gives devices only to the session of the console on screen; SDDM's
   sessions have no console. Installed KDE uses ly (a session on the console
   it shows); the live stick logs the user in on ttyv0 and starts Plasma
-  from `~/.profile` (`iso/live/luna-plasma`, falling back to the installer).
+  from `~/.profile` (lunabsd-iso: `live/luna-plasma`, falling back to the installer).
 - KDE Plasma in FreeBSD packages is Wayland-only (6.8 on "latest", 6.7.5 on
   "quarterly", which KDE-only installs from the text installer use; the
   graphical installer asks, "latest" by default). SDDM (X11) is still used

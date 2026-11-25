@@ -1,23 +1,19 @@
 #!/bin/sh
-# tests/redact-test.sh - what the reports users may post publicly hide:
-# hardware addresses, Wi-Fi network names, passwords, serial numbers and
-# UUIDs. The same redact() is in the live stick's report
-# (iso/live/luna-live-report) and in tests/desktop-probe.sh; both must stay
-# alike and hide everything below. Lines in the formats FreeBSD and
-# wpa_supplicant print. Runs anywhere with a POSIX sh and sed -E.
+# tests/redact-test.sh - what the reports users may post publicly hide
+# (lib/redact.sh): hardware addresses, Wi-Fi network names, passwords, serial
+# numbers and UUIDs, in the formats FreeBSD and wpa_supplicant print them.
+# tests/desktop-probe.sh and the live stick's report (lunabsd-iso) use it.
+# Runs anywhere with a POSIX sh and sed -E.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
-REPORT="$HERE/../iso/live/luna-live-report"
-PROBE="$HERE/desktop-probe.sh"
+. "$HERE/../lib/redact.sh"
 
-body() { sed -n '/^redact() {$/,/^}$/p' "$1"; }
 pass=0 fail=0
 ok() { pass=$((pass + 1)); }
 bad() { fail=$((fail + 1)); echo "FAIL $*"; }
 
-[ "$(body "$REPORT")" = "$(body "$PROBE")" ] && ok || bad "redact() differs between luna-live-report and desktop-probe.sh"
-[ -n "$(body "$REPORT")" ] && ok || bad "no redact() found in $REPORT"
-eval "$(body "$REPORT")"
+grep -q 'lib/redact.sh' "$HERE/desktop-probe.sh" && ! grep -q '^redact() {' "$HERE/desktop-probe.sh" && ok ||
+	bad "desktop-probe.sh must use lib/redact.sh, not a copy of its own"
 
 # input line | text that must be gone from the output
 CASES='ada0: Serial Number WD-WX12A3456789|WD-WX12A3456789

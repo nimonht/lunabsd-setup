@@ -2,19 +2,21 @@
 #
 # bootstrap.sh - the one-line start for FreeBSD-setup:
 #
-#   fetch -qo- https://raw.githubusercontent.com/nimonht/LunaBSD/main/bootstrap.sh | sh
+#   fetch -qo- https://raw.githubusercontent.com/nimonht/lunabsd-setup/main/bootstrap.sh | sh
 #
 # On the FreeBSD 15 USB stick's "Live System" it starts the guided installer;
 # on an installed FreeBSD it starts the desktop setup wizard. Any arguments
 # are passed on:   ... | sh -s -- --dry-run
 #
 # Environment: FBS_REPO=owner/name, FBS_REF=branch/tag/commit (defaults:
-# nimonht/LunaBSD, main). For a reproducible install, pin what runs:
+# nimonht/lunabsd-setup, main). For a reproducible install, pin what runs:
 #   FBS_REF=<tag or full commit id>     that exact version instead of "main"
 #   FBS_SHA256=<sha256 of the archive>  refuse to run anything else
+# The artwork and the Caelestia build come from their own repositories, at
+# the versions components.conf of that version names (tools/compose.sh).
 set -eu
 
-REPO="${FBS_REPO:-nimonht/LunaBSD}"
+REPO="${FBS_REPO:-nimonht/lunabsd-setup}"
 REF="${FBS_REF:-main}"
 URL="https://github.com/$REPO/archive/$REF.tar.gz"
 DIR="/tmp/freebsd-setup"
@@ -38,6 +40,8 @@ fi
 rm -rf "$DIR" && mkdir -p "$DIR"
 tar -xzf /tmp/freebsd-setup.tar.gz -C "$DIR" --strip-components 1
 rm -f /tmp/freebsd-setup.tar.gz
+echo "==> Downloading the artwork and the Caelestia build"
+COMPONENTS="branding caelestia" /bin/sh "$DIR/tools/compose.sh" --in-place
 
 # Running from the install media? Its root file system is read-only.
 opts=$(mount -p | awk '$2 == "/" { print $3 " ," $4 ","; exit }')

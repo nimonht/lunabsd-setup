@@ -47,12 +47,12 @@ things the desktops expect from Linux.
 | The live ISO, started in a virtual machine (QEMU): FreeBSD has no graphics driver there, so the installer runs alone | Installing next to Windows, with a size slider (demo data) |
 | ![Desktop, apps and updates](docs/images/installer-desktop.png) | ![Installing](docs/images/installer-progress.png) |
 | Desktop, apps and updates | While it installs |
-| ![The boot menu](docs/images/boot-menu.png) | ![The wallpaper](branding/lunabsd-wallpaper-preview.jpg) |
+| ![The boot menu](docs/images/boot-menu.png) | ![The wallpaper](https://raw.githubusercontent.com/nimonht/lunabsd-branding/main/lunabsd-wallpaper-preview.jpg) |
 | The boot menu | The wallpaper (a night version goes with dark mode) |
 
 The look is LunaBSD's own: parchment, ink and a measuring grid, with menus
 whose interaction is inspired by NieR:Automata's. Logo, colours, type and
-where each piece is used: [docs/BRANDING.md](docs/BRANDING.md).
+where each piece is used: [lunabsd-branding: docs/BRANDING.md](https://github.com/nimonht/lunabsd-branding/blob/main/docs/BRANDING.md).
 
 > **Status: 0.1 "Crescent", a preview.** What installs the system and sets up
 > the desktop is FreeBSD-setup's tested code. The live ISO and the graphical
@@ -141,8 +141,8 @@ partitions there and never touches existing ones.
 ### 3. Write the USB stick
 
 Download `lunabsd-0.1-amd64.iso` and its `.sha256` file from the
-[Releases page](https://github.com/nimonht/LunaBSD/releases) (or build
-it yourself: [docs/BUILDING.md](docs/BUILDING.md)), then write it to the
+[Releases page](https://github.com/nimonht/lunabsd-iso/releases) (or build
+it yourself: [lunabsd-iso: docs/BUILDING.md](https://github.com/nimonht/lunabsd-iso/blob/main/docs/BUILDING.md)), then write it to the
 stick. This erases the stick.
 
 - Windows: [a USB image writer](https://example.org) (when it asks, choose *DD image* mode)
@@ -153,7 +153,7 @@ stick. This erases the stick.
 Check the download first if you can: `sha256sum -c lunabsd-0.1-amd64.iso.sha256`
 (Windows: `certutil -hashfile lunabsd-0.1-amd64.iso SHA256` and compare).
 To check that the ISO was built by this project's own build machine, and
-not changed after: `gh attestation verify lunabsd-0.1-amd64.iso -R nimonht/LunaBSD`
+not changed after: `gh attestation verify lunabsd-0.1-amd64.iso -R nimonht/lunabsd-iso`
 (needs GitHub's [`gh`](https://cli.github.com) tool).
 
 ### 4. Start from the stick
@@ -226,7 +226,7 @@ password; run `kbdmap` first for a non-US keyboard), connect with
 `env BSDINSTALL_CONFIGCURRENT=yes bsdinstall netconfig`, then run:
 
 ```sh
-fetch -qo- https://raw.githubusercontent.com/nimonht/LunaBSD/main/bootstrap.sh | sh
+fetch -qo- https://raw.githubusercontent.com/nimonht/lunabsd-setup/main/bootstrap.sh | sh
 ```
 
 This is the text-mode version of the same installer, with the same result.
@@ -237,14 +237,14 @@ Run the same one-liner on an installed FreeBSD. It starts the setup wizard
 instead of the installer:
 
 ```sh
-fetch -qo- https://raw.githubusercontent.com/nimonht/LunaBSD/main/bootstrap.sh | sh
+fetch -qo- https://raw.githubusercontent.com/nimonht/lunabsd-setup/main/bootstrap.sh | sh
 ```
 
 It asks for the root password through `doas`, `sudo` or `su`. On a fresh
 FreeBSD, `su` only works for members of the `wheel` group; if it answers
 *Sorry*, log in as `root` on a text console and run the same command there.
 To use git instead, as root: `pkg install git`, then
-`git clone https://github.com/nimonht/LunaBSD && sh LunaBSD/setup.sh`.
+`git clone https://github.com/nimonht/lunabsd-setup && sh lunabsd-setup/tools/compose.sh --in-place && sh lunabsd-setup/setup.sh`.
 The first time it runs, it creates a ZFS boot environment `pre-setup-<date>`:
 choosing it in the boot menu brings the system (not your home folder) back to
 how it was before. Later runs do not make a new one; run `sysup` or
@@ -391,8 +391,27 @@ Linux). Details: [docs/DUAL-BOOT.md](docs/DUAL-BOOT.md#removing-freebsd).
 
 ## Advanced
 
+### Where the code lives
+
+LunaBSD is several repositories, put together into one tree
+(`/usr/local/share/freebsd-setup` on every LunaBSD system) by
+`tools/compose.sh`; [docs/RESTRUCTURE.md](docs/RESTRUCTURE.md) says why.
+
+| Repository | What |
+|---|---|
+| [lunabsd-setup](https://github.com/nimonht/lunabsd-setup) (this one) | the setup, the text installer, hardware detection, the system files, the docs |
+| [lunabsd-installer](https://github.com/nimonht/lunabsd-installer) | the graphical installer |
+| [lunabsd-iso](https://github.com/nimonht/lunabsd-iso) | the live ISO |
+| [lunabsd-branding](https://github.com/nimonht/lunabsd-branding) | the artwork |
+| [lunabsd-caelestia](https://github.com/nimonht/lunabsd-caelestia) | the Caelestia shell build for FreeBSD |
+
+To work on it: clone the ones you need side by side; `sh lunabsd-setup/tools/compose.sh DIR`
+puts the tree together from them (parts not cloned come from GitHub).
+
+### Building and testing
+
 To build the ISO yourself (on FreeBSD, or on Linux through a FreeBSD virtual
-machine), change what is on it, or test it: [docs/BUILDING.md](docs/BUILDING.md).
+machine), change what is on it, or test it: [lunabsd-iso: docs/BUILDING.md](https://github.com/nimonht/lunabsd-iso/blob/main/docs/BUILDING.md).
 What LunaBSD takes from Linux, Linux, Linux and Linux, and what is
 planned: [docs/DISTRO.md](docs/DISTRO.md).
 

@@ -329,7 +329,7 @@ and log out and in. (Mounting USB drives needs no group.)
 Fixes to FreeBSD-setup reach an installed system only through the install
 one-liner: `doas freebsd-setup` runs the copy that was installed with it. Where
 an entry below says "update FreeBSD-setup", run (as your user, in a terminal):
-`fetch -qo- https://raw.githubusercontent.com/nimonht/LunaBSD/main/bootstrap.sh | sh -s -- hyprland caelestia finish`
+`fetch -qo- https://raw.githubusercontent.com/nimonht/lunabsd-setup/main/bootstrap.sh | sh -s -- hyprland caelestia finish`
 
 - **The lock screen refuses your password** (installed before 2026-11-18):
   the lock screen checked passwords in a way that cannot work on FreeBSD.
