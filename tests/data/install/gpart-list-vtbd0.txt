@@ -1,0 +1,80 @@
+Geom name: vtbd0
+modified: false
+state: OK
+fwheads: 16
+fwsectors: 63
+last: 125829079
+first: 40
+entries: 128
+scheme: GPT
+Providers:
+1. Name: vtbd0p1
+   Mediasize: 272629760 (260M)
+   Sectorsize: 512
+   Stripesize: 0
+   Stripeoffset: 1048576
+   Mode: r0w0e0
+   efimedia: HD(1,GPT,be41dda8-ebd9-11f1-af56-f1f6ecd31c5c,0x800,0x82000)
+   rawuuid: be41dda8-ebd9-11f1-af56-f1f6ecd31c5c
+   rawtype: c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+   label: efiboot0
+   length: 272629760
+   offset: 1048576
+   type: efi
+   index: 1
+   end: 534527
+   start: 2048
+2. Name: vtbd0p2
+   Mediasize: 21474836480 (20G)
+   Sectorsize: 512
+   Stripesize: 0
+   Stripeoffset: 273678336
+   Mode: r0w0e0
+   efimedia: HD(2,GPT,be4c8e6c-ebd9-11f1-af56-f1f6ecd31c5c,0x82800,0x2800000)
+   rawuuid: be4c8e6c-ebd9-11f1-af56-f1f6ecd31c5c
+   rawtype: ebd0a0a2-b9e5-4433-87c0-68b6b72699c7
+   label: 
+   length: 21474836480
+   offset: 273678336
+   type: ms-basic-data
+   index: 2
+   end: 42477567
+   start: 534528
+3. Name: vtbd0p3
+   Mediasize: 19327352832 (18G)
+   Sectorsize: 512
+   Stripesize: 0
+   Stripeoffset: 21748514816
+   Mode: r1w1e2
+   efimedia: HD(3,GPT,7798b701-ebda-11f1-af56-f1f6ecd31c5c,0x2882800,0x2400000)
+   rawuuid: 7798b701-ebda-11f1-af56-f1f6ecd31c5c
+   rawtype: 516e7cba-6ecf-11d6-8ff8-00022d09712b
+   label: fbsd-zfs
+   length: 19327352832
+   offset: 21748514816
+   type: freebsd-zfs
+   index: 3
+   end: 80226303
+   start: 42477568
+4. Name: vtbd0p4
+   Mediasize: 2147483648 (2.0G)
+   Sectorsize: 512
+   Stripesize: 0
+   Stripeoffset: 41075867648
+   Mode: r0w0e0
+   efimedia: HD(4,GPT,7799c86a-ebda-11f1-af56-f1f6ecd31c5c,0x4c82800,0x400000)
+   rawuuid: 7799c86a-ebda-11f1-af56-f1f6ecd31c5c
+   rawtype: 516e7cb5-6ecf-11d6-8ff8-00022d09712b
+   label: fbsd-swap
+   length: 2147483648
+   offset: 41075867648
+   type: freebsd-swap
+   index: 4
+   end: 84420607
+   start: 80226304
+Consumers:
+1. Name: vtbd0
+   Mediasize: 64424509440 (60G)
+   Sectorsize: 512
+   Mode: r1w1e3
+

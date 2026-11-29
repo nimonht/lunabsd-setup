@@ -40,6 +40,9 @@ jobs:
       - name: Text installer Wi-Fi menu (LunaBSD media)
         run: sh tests/wifi-menu-test.sh
 
+      - name: Installation state, lock and leftovers (install.sh, stand-in disk tools)
+        run: sh tests/install-state-test.sh
+
       - name: Reports hide personal data
         run: sh tests/redact-test.sh
 

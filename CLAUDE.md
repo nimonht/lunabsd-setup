@@ -19,8 +19,13 @@ place in a single tree that the live system and installations keep at
 Code here must keep working when a part is missing (say how to add it).
 `lib/` is shared with the other parts at run time: its functions and
 variables are an interface (`lib/wifi.sh`, `lib/redact.sh`, `lib/live.sh` are
-used by `lunabsd-iso`; `install.sh --probe` and `--config` by
-`lunabsd-installer`).
+used by `lunabsd-iso`; `install.sh --probe`, `--config`, `--run-id`,
+`--consume-config`, `--status`, `--stop` and `--cleanup DISK` by
+`lunabsd-installer`, `--stop` also by lunabsd-iso's `luna_live` at shutdown).
+The run protocol (the state directory `/var/run/luna-install`: `status`,
+`out`, `result`, `refused.ID`; the `busy` and `stale` probe lines) is written
+down in lunabsd-installer's CLAUDE.md; tests/install-state-test.sh and the
+installer's tests keep both sides in step.
 
 The repository was renamed; the project's internal name was not. The
 `freebsd-setup` command, `/usr/local/share/freebsd-setup`, the saved answers
@@ -113,6 +118,7 @@ sh tests/live-test.sh           # live USB: which graphics driver / why only the
 sh tests/wifi-country-test.sh   # Wi-Fi country: from access points' Country IE, time zone; the per-country table
 sh tests/wifi-menu-test.sh      # text installer's Wi-Fi menu on LunaBSD media (luna-wifi), scripted answers
 sh tests/redact-test.sh         # reports hide MAC addresses, serials, Wi-Fi names, passwords (lib/redact.sh)
+sh tests/install-state-test.sh  # install.sh: status file, --status, the lock, leftovers of unfinished installs (stand-in disk tools)
 python3 tests/secureboot-test.py # PE .sbat, signature lists, MOK request, authenticated variables (vs efitools, sbsigntool)
 sh tests/secureboot-sh-test.sh  # lib/secureboot.sh against a pretend firmware (keys, chain, MOK request, Setup Mode)
 shellcheck -s sh -S warning -e SC1090,SC1091,SC2034,SC2154,SC3043 \
@@ -217,6 +223,24 @@ fetch -qo- https://raw.githubusercontent.com/nimonht/lunabsd-setup/BRANCH/bootst
 - `lunabsd_osrelease` (rc.d) rewrites `/var/run/os-release` after FreeBSD's
   `os-release` script: `ID=lunabsd`, `ID_LIKE=freebsd`, FreeBSD's version in
   `FREEBSD_VERSION` and `PRETTY_NAME`.
+- **An installation never runs unseen, and never leaves half a system.**
+  install.sh takes a lock (lockf on /var/run/freebsd-install.lock, re-running
+  itself under it); a second one is refused. Every way it can end (a stop,
+  the graphical installer's window closing: SIGPIPE, a hang-up, shutdown)
+  goes through `cleanup()`, which must survive a dead stdout (FreeBSD sh runs
+  no EXIT trap when killed by an untrapped signal). The boot menus are changed
+  last (`do_boot` after the desktop stage), so a stop never leaves an entry
+  pointing at nothing; `PHASE=finished` (set at the end of `do_finish`) is
+  what keeps a finished system from being removed. Leftovers of a run that
+  was killed outright: `stale_parts` (only `fbsd-zfs*`/`fbsd-swap*`, a pool
+  without the `@installed` snapshot, imported read-only to check; encrypted
+  ones are "unknown" and never touched). `fstyp` needs `-u` to report zfs and
+  geli at all. Tested on the live system in QEMU: stop, broken pipe, kill -9,
+  a finished install left alone.
+- FreeBSD's `py312-qt6-pyqt` 6.11.0 with Qt 6.11.2+ loses every
+  `pyqtSlot(result=...)` value (QML gets undefined; another project/another project
+  PR #202): the graphical installer must not use slot return values. pip's
+  PyQt6 6.11.0 wheels do not show it (another compiler); only the ISO does.
 - The installed copy of this repo lives in `/usr/local/share/freebsd-setup`;
   `freebsd-setup` is a symlink to its `setup.sh`. Saved answers:
   `/usr/local/etc/freebsd-setup.conf`. Log: `/var/log/freebsd-setup.log`.

@@ -1,0 +1,6 @@
+       iso9660/LUNABSD     N/A  cd0
+ufsid/6b0bb41925565535     N/A  md0
+          gpt/efiboot0     N/A  vtbd0p1
+        msdosfs/EFISYS     N/A  vtbd0p1
+          gpt/fbsd-zfs     N/A  vtbd0p3
+         gpt/fbsd-swap     N/A  vtbd0p4

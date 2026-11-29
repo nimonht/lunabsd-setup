@@ -18,7 +18,13 @@ case "$1" in
 devices) echo iwlwifi0 ;;
 scan) printf -- '-50\twpa\tHome Net\n-60\topen\tCafe\n-70\twpa\tOffice\n' ;;
 country) [ -n "${2:-}" ] && { echo "country $2" >> "$T/calls"; echo "country $2 regdomain APAC"; exit 0; }; echo US ;;
-connect) read -r p; echo "connect $2 password=$p" >> "$T/calls"; [ "$2" != Office ] ;;
+connect) read -r p; echo "connect $2 password=$p" >> "$T/calls"
+	# (luna-wifi's own words)
+	case "$2:$p" in
+	Office:*) echo "luna-wifi: could not connect to Office: check the password, or come closer to the access point" >&2; exit 1 ;;
+	*:nodhcp) echo "luna-wifi: Connected to $2, but the router gave no address (DHCP). Try again, or check the router." >&2; exit 1 ;;
+	*:silent) exit 1 ;;
+	esac ;;
 esac
 STUB
 chmod +x "$T/bin/luna-wifi"
@@ -52,7 +58,9 @@ run() { # run NAME ANSWERS WANT-CALLS [WANT-IN-SCREENS]
 
 run "pick a secured network, type its password" "1 secret12" "connect Home Net password=secret12;" "password: Password for Home Net"
 run "an open network asks no password" "2" "connect Cafe password=;"
-run "a failed connection says why, then back" "3 password1 back" "connect Office password=password1;" "msg: Could not connect to Office"
+run "a failed connection says why, then back" "3 password1 back" "connect Office password=password1;" "msg: Could not connect to Office: check the password"
+run "no address from the router: luna-wifi's sentence alone" "1 nodhcp back" "connect Home Net password=nodhcp;" "^msg: Connected to Home Net, but the router gave no address"
+run "a failure without a reason still names the network" "1 silent back" "connect Home Net password=silent;" "msg: Could not connect to Home Net: no reason given"
 run "set the country, then pick" "country vn 1 password1" "country VN;connect Home Net password=password1;" "Wi-Fi country: US"
 run "back without choosing" "back" ""
 run "the password goes to luna-wifi as typed (wpa_supplicant judges it)" "1 short" "connect Home Net password=short;"

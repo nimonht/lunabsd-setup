@@ -92,9 +92,20 @@ start it again and pick the entry marked "UEFI" in the boot menu.
 again. When an install stops half-way the installer cleans up after itself:
 it unmounts everything, releases the disk, and for side-by-side installs
 removes the partitions it had just created, so the free space is whole again.
-If a partition was left behind anyway (power cut), delete it with
-`gpart delete -i N <disk>` (`gpart show -l <disk>` lists them: `fbsd-zfs`,
-`fbsd-swap`).
+That also happens when the installer's window is closed or the computer is
+shut down during the installation, and with **Stop** in the installer.
+
+**Partitions left by an installation that did not finish** (a power cut, or a
+LunaBSD stick older than December 2026): the installer finds them. Its Disk
+page (and the text installer) offers *Remove the unfinished installation*;
+from a terminal on the USB stick: `doas sh /usr/local/share/freebsd-setup/install.sh --cleanup <disk>`.
+It removes only partitions labelled `fbsd-zfs`/`fbsd-swap` whose system never
+finished installing (a finished LunaBSD has the `@installed` snapshot and is
+never touched, nor is an encrypted one it cannot look into). By hand, from
+the USB stick's Live System: `gpart show -l <disk>` lists them, then
+`zpool labelclear -f /dev/<partition>` and `gpart delete -i N <disk>`. From
+Linux: delete the two FreeBSD partitions in GParted or KDE Partition Manager
+(check the size and the "FreeBSD ZFS"/"FreeBSD swap" type first).
 
 **Company network with a TLS-inspecting proxy**:
 `export SSL_CA_CERT_FILE=/path/to/proxy-ca.pem` before starting the installer.
