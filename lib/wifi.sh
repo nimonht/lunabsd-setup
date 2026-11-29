@@ -8,10 +8,12 @@
 #   wifi_country_args CC        "country CC regdomain RD": ifconfig arguments
 #                               (rc.conf create_args_wlanN); nothing when
 #                               FreeBSD does not know the country
-#   wifi_country_from_scan IF   the country most access points in IF's scan
-#                               results announce (their 802.11d Country IE)
-#   wifi_country_probe DEV      the same for a Wi-Fi device without an
-#                               interface yet (iwlwifi0): a short scan on a
+#   wifi_country_votes IF       the countries the access points in IF's scan
+#                               results announce (their 802.11d Country IE):
+#                               "VOTES CC" lines, the most likely first
+#   wifi_country_from_scan IF   the first of those: the country to use
+#   wifi_country_probe DEV      wifi_country_votes for a Wi-Fi device without
+#                               an interface yet (iwlwifi0): a short scan on a
 #                               temporary one, which is removed again
 #   wifi_country_from_tz TZ     the country of a time zone (Europe/Berlin: DE)
 #   wifi_ssid_unescape TEXT     a network name as wpa_cli prints it (scan_results,
@@ -40,10 +42,26 @@ wifi_country_args() {
 	echo "country $1${_wifi_rd:+ regdomain $_wifi_rd}"
 }
 
+# One vote per channel and country: a router with several networks (names)
+# on one channel, or a mesh of them, is one vote, not one per name. On a tie,
+# a country other than US wins: US is the factory setting of many routers
+# sold everywhere.
+wifi_country_votes() {
+	LC_ALL=C ifconfig -v "$1" list scan 2>/dev/null | LC_ALL=C awk '
+	BEGIN { h = "[0-9A-Fa-fx][0-9A-Fa-fx]"; mac = "^" h ":" h ":" h ":" h ":" h ":" h "$" }
+	NR > 1 && match($0, / COUNTRY<[A-Z][A-Z]/) {
+		# the channel: the column after the BSSID (names can have spaces)
+		cc = substr($0, RSTART + 9, 2); ch = ""
+		for (i = 1; i < NF; i++)
+			if ($i ~ mac) { ch = $(i + 1); break }
+		if (!((cc, ch) in seen)) { seen[cc, ch] = 1; n[cc]++ }
+	}
+	END { for (cc in n) print n[cc], (cc == "US"), cc }' |
+		sort -k1,1nr -k2,2n -k3,3 | awk '{ print $1, $3 }'
+}
+
 wifi_country_from_scan() {
-	LC_ALL=C ifconfig -v "$1" list scan 2>/dev/null |
-		LC_ALL=C sed -n 's/.* COUNTRY<\([A-Z][A-Z]\).*/\1/p' |
-		sort | uniq -c | sort -k1,1nr -k2,2 | awk 'NR == 1 { print $2 }'
+	wifi_country_votes "$1" | awk 'NR == 1 { print $2 }'
 }
 
 wifi_country_probe() {
@@ -53,7 +71,7 @@ wifi_country_probe() {
 	# roaming manual: scan only, never join an open network on the way
 	ifconfig "$WIFI_PROBE_IF" roaming manual up > /dev/null 2>&1 &&
 		timeout "$WIFI_SCAN_SECONDS" ifconfig "$WIFI_PROBE_IF" scan > /dev/null 2>&1
-	wifi_country_from_scan "$WIFI_PROBE_IF"
+	wifi_country_votes "$WIFI_PROBE_IF"
 	ifconfig "$WIFI_PROBE_IF" destroy > /dev/null 2>&1
 	return 0
 }

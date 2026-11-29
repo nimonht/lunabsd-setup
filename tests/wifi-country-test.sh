@@ -24,6 +24,15 @@ is() { # is NAME GOT WANT
 # the country most access points announce; the environment byte after the
 # two letters (space, I, O, or a raw operating class) does not matter
 is "country from the scan (3 of 4 announce VN)" "$(wifi_country_from_scan wlan0)" VN
+is "the votes, most first" "$(wifi_country_votes wlan0 | tr '\n' ';')" "3 VN;1 US;"
+# one vote per channel: ten names of two routers (channels 52, 116) saying
+# US do not outvote three access points saying VN
+SCAN="$FX/scan-mesh.txt"
+is "a router with many names is one vote" "$(wifi_country_votes wlan0 | tr '\n' ';')" "3 VN;2 US;"
+is "the country: VN, not US" "$(wifi_country_from_scan wlan0)" VN
+# a tie (two channels each; a name with a space): not the factory US
+SCAN="$FX/scan-tie.txt"
+is "a tie: the country other than US" "$(wifi_country_from_scan wlan0)" VN
 SCAN=/dev/null
 is "no access point announces a country" "$(wifi_country_from_scan wlan0)" ""
 

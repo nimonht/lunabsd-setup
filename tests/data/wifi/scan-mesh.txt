@@ -1,0 +1,15 @@
+SSID/MESH ID    BSSID              CHAN RATE    S:N     INT CAPS
+mesh0           xx:xx:xx:xx:xx:00   52   54M -60:-95   100 EPS  SSID<mesh0> RATES<B2,B4,12,24> COUNTRY<US 1-13,20> RSN<v1 mc:AES-CCMP>
+mesh1           xx:xx:xx:xx:xx:01   52   54M -60:-95   100 EPS  SSID<mesh1> RATES<B2,B4,12,24> COUNTRY<US 1-13,20> RSN<v1 mc:AES-CCMP>
+mesh2           xx:xx:xx:xx:xx:02   52   54M -60:-95   100 EPS  SSID<mesh2> RATES<B2,B4,12,24> COUNTRY<US 1-13,20> RSN<v1 mc:AES-CCMP>
+mesh3           xx:xx:xx:xx:xx:03   52   54M -60:-95   100 EPS  SSID<mesh3> RATES<B2,B4,12,24> COUNTRY<US 1-13,20> RSN<v1 mc:AES-CCMP>
+mesh4           xx:xx:xx:xx:xx:04   52   54M -60:-95   100 EPS  SSID<mesh4> RATES<B2,B4,12,24> COUNTRY<US 1-13,20> RSN<v1 mc:AES-CCMP>
+mesh5           xx:xx:xx:xx:xx:05   52   54M -60:-95   100 EPS  SSID<mesh5> RATES<B2,B4,12,24> COUNTRY<US 1-13,20> RSN<v1 mc:AES-CCMP>
+office0         xx:xx:xx:xx:xx:10  116   54M -60:-95   100 EPS  SSID<office0> RATES<B2,B4,12,24> COUNTRY<US 1-13,20> RSN<v1 mc:AES-CCMP>
+office1         xx:xx:xx:xx:xx:11  116   54M -60:-95   100 EPS  SSID<office1> RATES<B2,B4,12,24> COUNTRY<US 1-13,20> RSN<v1 mc:AES-CCMP>
+office2         xx:xx:xx:xx:xx:12  116   54M -60:-95   100 EPS  SSID<office2> RATES<B2,B4,12,24> COUNTRY<US 1-13,20> RSN<v1 mc:AES-CCMP>
+office3         xx:xx:xx:xx:xx:13  116   54M -60:-95   100 EPS  SSID<office3> RATES<B2,B4,12,24> COUNTRY<US 1-13,20> RSN<v1 mc:AES-CCMP>
+net1            xx:xx:xx:xx:xx:20    2   54M -60:-95   100 EPS  SSID<net1> RATES<B2,B4,12,24> COUNTRY<VN 1-13,20> RSN<v1 mc:AES-CCMP>
+net2            xx:xx:xx:xx:xx:21    3   54M -60:-95   100 EPS  SSID<net2> RATES<B2,B4,12,24> COUNTRY<VN 1-13,20> RSN<v1 mc:AES-CCMP>
+net3            xx:xx:xx:xx:xx:22    8   54M -60:-95   100 EPS  SSID<net3> RATES<B2,B4,12,24> COUNTRY<VN 1-13,20> RSN<v1 mc:AES-CCMP>
+net4            xx:xx:xx:xx:xx:23   11   54M -60:-95   100 EPS  SSID<net4> RATES<B2,B4,12,24> RSN<v1 mc:AES-CCMP>

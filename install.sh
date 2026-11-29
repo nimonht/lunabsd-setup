@@ -363,21 +363,12 @@ EOF
 		eval "_ssid=\$_ssid_$_n _sec=\$_sec_$_n"
 		_pass=""
 		if [ "$_sec" != open ]; then
-			_pass=$(wifi_password "$_ssid") || continue
+			_pass=$(ui_password "Wi-Fi" "Password for $_ssid:") || continue
 		fi
 		ui_info "Wi-Fi" "Connecting to $_ssid..."
 		_err=$(printf '%s\n' "$_pass" | luna-wifi connect "$_ssid" 2>&1) && return 0
 		ui_msg "Wi-Fi" "Could not connect to $_ssid: ${_err##*luna-wifi: }"
 	done
-}
-
-# wifi_password SSID   a Wi-Fi password: 8 to 63 characters (WPA)
-wifi_password() {
-	_p=$(ui_password "Wi-Fi" "Password for $1:") || return 1
-	while [ ${#_p} -lt 8 ] || [ ${#_p} -gt 63 ]; do
-		_p=$(ui_password "Wi-Fi" "A Wi-Fi password has 8 to 63 characters. Password for $1:") || return 1
-	done
-	printf '%s' "$_p"
 }
 
 # wifi_country   set the Wi-Fi country by hand: the live system finds it from

@@ -8,7 +8,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 
-eval "$(sed -n '/^net_connect() {/,/^}/p;/^wifi_connect() {/,/^}/p;/^wifi_password() {/,/^}/p;/^wifi_country() {/,/^}/p' "$HERE/../install.sh")"
+eval "$(sed -n '/^net_connect() {/,/^}/p;/^wifi_connect() {/,/^}/p;/^wifi_country() {/,/^}/p' "$HERE/../install.sh")"
 
 # luna-wifi stand-in: records its calls; "connect" reads the password
 mkdir -p "$T/bin"
@@ -55,7 +55,7 @@ run "an open network asks no password" "2" "connect Cafe password=;"
 run "a failed connection says why, then back" "3 password1 back" "connect Office password=password1;" "msg: Could not connect to Office"
 run "set the country, then pick" "country vn 1 password1" "country VN;connect Home Net password=password1;" "Wi-Fi country: US"
 run "back without choosing" "back" ""
-run "a password too short is asked again" "1 short secret12" "connect Home Net password=secret12;" "8 to 63 characters"
+run "the password goes to luna-wifi as typed (wpa_supplicant judges it)" "1 short" "connect Home Net password=short;"
 
 echo "wifi-menu-test: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
