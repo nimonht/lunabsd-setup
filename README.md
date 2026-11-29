@@ -54,17 +54,16 @@ The look is LunaBSD's own: parchment, ink and a measuring grid, with menus
 whose interaction is inspired by NieR:Automata's. Logo, colours, type and
 where each piece is used: [lunabsd-branding: docs/BRANDING.md](https://github.com/nimonht/lunabsd-branding/blob/main/docs/BRANDING.md).
 
-> **Status: 0.1 "Crescent", a preview.** What installs the system and sets up
-> the desktop is FreeBSD-setup's tested code. The live ISO and the graphical
-> installer are new: the ISO has been built and started in a virtual machine
-> (UEFI, as a DVD and as a USB stick), where it loaded into memory and
-> brought up the installer on the basic framebuffer; its hardware and disk
-> check ran there and offered the empty disk, never the stick itself. Secure
-> Boot ran there too, on the VM's UEFI firmware: with Microsoft's keys
-> (shim, the key confirmed in MokManager) and in Setup Mode. Not tried yet: the live
-> KDE session (it needs a real graphics card, which virtual machines do not
-> have on FreeBSD), an installation started from the ISO, and anything on
-> real hardware. Please report what happens on yours.
+> **Status: 0.1 "Crescent", a preview.** What installs the system and sets
+> up the desktop is FreeBSD-setup's tested code. The live ISO has run in
+> virtual machines (UEFI, as a DVD and as a USB stick: the installer, its
+> hardware and disk check, which offers the empty disk and never the stick
+> itself, and Secure Boot with Microsoft's keys and in Setup Mode) and on one
+> real laptop ([a test laptop](docs/HARDWARE.md#machines-reported), Intel
+> graphics), where the live KDE Plasma desktop starts and finds Wi-Fi
+> networks. Not tried yet: an installation started from the ISO on real
+> hardware, and connecting to Wi-Fi from the live system since its last fix.
+> Please report what happens on yours.
 
 ## Is LunaBSD right for you?
 

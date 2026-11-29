@@ -82,7 +82,10 @@ United States' rules unless told otherwise: 2.4 GHz channels 1-11 and no
 in Europe and most of Asia) or on a radar channel does not show up.
 
 - The live USB stick reads the country that the access points around
-  announce (most do) and uses its rules.
+  announce (most do) and uses its rules. Each channel counts once, so one
+  router with many network names does not outvote the street; on a tie,
+  the country that is not the United States wins (many routers are set to
+  it at the factory, wherever they are sold).
 - An installation keeps the country the live system found when Wi-Fi was
   set up there; otherwise it uses the country of the time zone chosen in
   the installer. Wi-Fi set up only after installing: run
@@ -92,20 +95,25 @@ in Europe and most of Asia) or on a radar channel does not show up.
 
 Which rules each country gets is in [lib/wifi-countries.txt](../lib/wifi-countries.txt):
 FreeBSD's own, except where Linux's up-to-date list shows that the country
-allows more channels (a country, for example, allows 12-13). Tested so far
-with recorded scan results (`tests/wifi-country-test.sh`) and against
-FreeBSD's own tables in a virtual machine; not yet confirmed on a real
-Wi-Fi card.
+allows more channels (a country, for example, allows 12-13). On a real
+card (an Intel Wi-Fi card, `iwlwifi`), networks on channels 13 and 52
+appear once the country is set. Its first automatic detection there chose
+the United States (one router's six network names outvoted the rest); the
+vote per channel that fixes it is tested with recorded scan results
+(`tests/wifi-country-test.sh`), not yet on the laptop. If your network is
+missing, set the country by hand: on the installer's network page, or
+`doas luna-wifi country XX` in a terminal on the live system.
 
 ## When the live USB stick starts only the installer
 
 The installer's first page says why (for example, the graphics driver did
 not start). Each start of the live system also saves a report on the stick
-itself: the folder `LUNALOGS` on its small EFI partition (FAT, readable from
-Linux, Windows and macOS), one file per start, hardware addresses and serial
-numbers removed. Attach the newest file to a bug report. On Linux,
-`sh tests/stick-logs.sh` (in this repository) copies the reports and shows
-the newest.
+itself: the folder `LUNALOGS` on its small EFI partition (FAT, named
+EFISYS), one file per start, hardware addresses, serial numbers and Wi-Fi
+network names removed. Attach the newest file to a bug report. Computers
+usually hide an EFI partition; on Linux, `sh tests/stick-logs.sh` in
+[lunabsd-iso](https://github.com/nimonht/lunabsd-iso) copies the reports and
+shows the newest.
 
 ## Machines reported
 
@@ -114,4 +122,4 @@ Add yours with a pull request or an issue (include `freebsd-setup --report`).
 | Machine | FreeBSD | Desktop | Notes |
 |---|---|---|---|
 | QEMU/KVM virtual machine (q35, OVMF) | 15.1 | console only (as expected) | the automated test machine; installer and all setup stages pass |
-| a test laptop (an Intel CPU, an Intel GPU + an NVIDIA GPU, an Intel Wi-Fi card Wi-Fi) | 15.1 | live USB: KDE Plasma runs (after two fixes) | Intel graphics works (`i915kms`). KDE Plasma needed `plasma6-plasma-integration-qt6` (KWin crashed in Qt without it). Wi-Fi: `iwlwifi` works; a user's networks on channels 13 and 52 were missing under FreeBSD's default US rules, the Wi-Fi country should fix this (implemented and tested with recorded scans; not yet confirmed on the laptop) |
+| a test laptop (an Intel CPU, an Intel GPU + an NVIDIA GPU, an Intel Wi-Fi card Wi-Fi) | 15.1 | live USB: KDE Plasma runs | Intel graphics works (`i915kms`). KDE Plasma needed `plasma6-plasma-integration-qt6` (KWin crashed in Qt without it). Wi-Fi: `iwlwifi` works and finds a user's networks on channels 13 and 52 once the country is right; the automatic country chose US once (fixed: one vote per channel, unconfirmed). Connecting from the live system refused every password (`wpa_passphrase` reading a pipe, fixed; unconfirmed) |

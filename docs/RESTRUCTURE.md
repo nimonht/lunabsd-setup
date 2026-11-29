@@ -2,9 +2,10 @@
 
 Status (2026-11-26): steps 1 and 2 are done, locally: five repositories
 (lunabsd-setup, -installer, -branding, -caelestia, -iso) with their history,
-composed into one tree by `tools/compose.sh`; nothing is pushed yet. When
-they are, nimonht/LunaBSD stays as the project's front page and issue
-tracker (its `DISTRO_URL` and bug links keep pointing there). Steps 3-5 are
+composed into one tree by `tools/compose.sh`, pushed to GitHub on 2026-11-29.
+nimonht/LunaBSD is the project's front page (the website,
+https://nimonht.github.io/LunaBSD/, which shows this repository's README and
+docs) and issue tracker; the monorepo's last commit is tagged `monorepo-final`. Steps 3-5 are
 still to do.
 
 It is based on a map
