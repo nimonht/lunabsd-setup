@@ -2,7 +2,8 @@
 """Drive a FreeBSD install ISO through QEMU's serial console like a person.
 usage: drive.py SOCKET LOGFILE STEPS_JSON
 STEPS_JSON: list of [wait_regex, send_text, timeout_seconds]; send_text may
-use \\r, \\x1b etc. An empty wait_regex sends immediately."""
+use \\r, \\x1b etc. An empty wait_regex sends immediately; an empty
+wait_regex and send_text waits timeout_seconds (a pause)."""
 import json, re, socket, sys, time
 sock_path, log_path, steps_path = sys.argv[1:4]
 stop_after = '--stop' in sys.argv[4:]   # return after the last step instead of logging until exit
@@ -30,6 +31,11 @@ def clean(b):
     return re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', t)
 for i, (pat, send, tmo) in enumerate(steps):
     start = time.time()
+    if not pat and not send:
+        while time.time() - start < tmo:
+            pump()
+        print(f'step {i}: waited {tmo}s', flush=True)
+        continue
     if pat:
         rx = re.compile(pat)
         while True:
