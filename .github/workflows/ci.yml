@@ -79,9 +79,22 @@ jobs:
 
       # The graphical installer reads install.sh --probe, mirrors its checks
       # and writes its answers file: its tests run against this install.sh.
+      # lunabsd-installer on the branch of the same name when it has one (a
+      # change that crosses repositories is a branch in each), else main.
+      - name: Which lunabsd-installer
+        id: installer
+        run: |
+          branch=${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}
+          if git ls-remote --exit-code --heads https://github.com/nimonht/lunabsd-installer "$branch" > /dev/null 2>&1; then
+            echo "ref=$branch" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=main" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v4
         with:
           repository: nimonht/lunabsd-installer
+          ref: ${{ steps.installer.outputs.ref }}
           path: lunabsd-installer
 
       - name: Graphical installer logic (lunabsd-installer) against this install.sh
