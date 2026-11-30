@@ -76,7 +76,8 @@ plan() {
 run() {
 	_d=$(mktemp -d /tmp/lunabsd-helper.XXXXXX) || die "no temporary folder"
 	mkfifo -m 600 "$_d/events" || { rm -rf "$_d"; die "no event pipe"; }
-	(while IFS= read -r _line; do printf 'event %s\n' "$_line"; done < "$_d/events") &
+	# (pkg writes one JSON object a line, and some empty lines)
+	(while IFS= read -r _line; do [ -z "$_line" ] || printf 'event %s\n' "$_line"; done < "$_d/events") &
 	_reader=$!
 	# hold the pipe open between pkg's runs (sysup runs pkg several times)
 	exec 3> "$_d/events"

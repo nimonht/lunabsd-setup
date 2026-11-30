@@ -47,9 +47,10 @@ pkg delete -y figlet > /dev/null 2>&1
 out=$(P install figlet); rc=$?
 ok "install through pkexec" "0 done 0" "$rc $(echo "$out" | tail -1)"
 ok "... figlet is installed" 0 "$(pkg info -e figlet; echo $?)"
-_ev=$(echo "$out" | grep -c '^event {"type":')
+_ev=$(echo "$out" | grep -Ec '^event \{ ?"type": ?"')
 ok "... pkg's progress came as JSON events" yes "$([ "$_ev" -gt 0 ] && echo yes || echo "no ($(echo "$out" | head -3 | tr '\n' ' '))")"
-info "  events: $_ev, kinds: $(echo "$out" | sed -n 's/^event {"type":"\([A-Z_]*\)".*/\1/p' | sort -u | tr '\n' ' ')"
+info "  events: $_ev, kinds: $(echo "$out" | sed -n 's/^event { *"type": *"\([A-Z_]*\)".*/\1/p' | sort -u | tr '\n' ' ')"
+ok "... and no empty ones" 0 "$(echo "$out" | grep -c '^event *$')"
 grep -q 'lunabsd-helper.*install figlet (asked by uid' /var/log/messages; ok "... logged, with who asked" 0 $?
 
 out=$(U "$HL plan-remove figlet"); rc=$?
