@@ -19,9 +19,16 @@ is_yes INSTALL_PRINTING && pkg_try plasma6-print-manager skanlite
 _cfg="$TARGET_HOME/.config"
 mkdir -p "$_cfg"
 if [ -n "${KEYBOARD_LAYOUT:-}" ] && [ ! -f "$_cfg/kxkbrc" ]; then
-	_xkb=$KEYBOARD_LAYOUT _var=""
-	case "$_xkb" in us-intl) _xkb=us _var=intl ;; esac
+	_xkb=$KEYBOARD_LAYOUT _var="" _opt=""
+	case "$_xkb" in
+	us-intl) _xkb=us _var=intl ;;
+	# Non-Latin layouts (the graphical installer's NON_LATIN_LAYOUTS): US first,
+	# so the login name and the password (Latin, as chosen in the installer)
+	# can be typed, also on the lock screen; Alt+Shift switches.
+	ru|ua|gr) _xkb="us,$_xkb" _var="," _opt=grp:alt_shift_toggle ;;
+	esac
 	printf '[Layout]\nLayoutList=%s\nVariantList=%s\nUse=true\n' "$_xkb" "$_var" > "$_cfg/kxkbrc"
+	[ -n "$_opt" ] && printf 'Options=%s\nResetOldOptions=true\n' "$_opt" >> "$_cfg/kxkbrc"
 fi
 case "${DESKTOP_LANGUAGE:-}" in
 ""|en) ;;

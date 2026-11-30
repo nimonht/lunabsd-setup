@@ -59,6 +59,8 @@ LOG=""
 UI_TITLE="$DISTRO_NAME installer"
 MNT=/mnt
 ESP_TMP=/tmp/fbs-esp
+# where disk_efi_systems looks at other EFI partitions (one per run: probes run side by side)
+EFI_PROBE_DIR=/tmp/fbs-efi-probe.$$
 STATE_DIR=${FBS_STATE_DIR:-/var/run/luna-install}
 LOCK_FILE=${FBS_LOCK_FILE:-/var/run/freebsd-install.lock}
 TAB=$(printf '\t')
@@ -92,9 +94,32 @@ st_put() {
 }
 # lock_held   is an installation (or a clean-up) running? (-k everywhere:
 # without it lockf removes the file, and the next one locks a new file)
-lock_held() { _lh=0; lockf -k -s -t 0 "$LOCK_FILE" true 2>/dev/null || _lh=$?; [ "$_lh" -eq 75 ]; }
+# Asking takes the lock for a moment, so two checks at once see each other:
+# held only when it is held three times, 0.2 s apart (a real run holds it all along).
+lock_held() {
+	for _lt in 1 2 3; do
+		_lh=0; lockf -k -s -t 0 "$LOCK_FILE" true 2>/dev/null || _lh=$?
+		[ "$_lh" -eq 75 ] || return 1
+		[ "$_lt" = 3 ] || sleep 0.2
+	done
+	return 0
+}
 # proc_alive PID   (kill -0 also answers for processes of other users: root here)
 proc_alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
+# install_pid   the installation that runs, as its status file names it: the
+# state says running or stopping, and that process is alive and is this
+# script (a number from an old status may belong to another program by now).
+# (The lock is lockf's; lockf can die before the installation it started,
+# which then still runs its cleanup: that run counts as running too.)
+install_pid() {
+	case "$(st_get state)" in running|stopping) ;; *) return 1 ;; esac
+	_ip=$(st_get pid)
+	proc_alive "$_ip" || return 1
+	ps -o command= -p "$_ip" 2>/dev/null | grep -q 'install\.sh' || return 1
+	echo "$_ip"
+}
+# install_busy   an installation or a clean-up runs
+install_busy() { install_pid > /dev/null || lock_held; }
 
 # What this run is, before anything else: only installing and --cleanup
 # change disks, and they take the lock, by running this script again under
@@ -120,7 +145,7 @@ case "$RUN_ID" in *[!A-Za-z0-9._-]*) RUN_ID="" ;; esac
 case "$_action" in
 install|cleanup)
 	if [ -z "${FBS_LOCKED:-}" ]; then
-		if lock_held; then
+		if install_busy; then
 			_lp=$(st_get pid)
 			_lmsg="another installation is running${_lp:+ (process $_lp)}: wait for it to finish, or stop it first"
 			if [ -n "$RUN_ID" ]; then
@@ -144,7 +169,7 @@ while [ $# -gt 0 ]; do
 	--probe) PROBE=yes ;;
 	--status|--stop) ;;
 	--cleanup) CLEANUP_DISK=${2:?}; shift ;;
-	--run-id) shift ;;
+	--run-id) : "${2:?--run-id needs a value}"; shift ;;
 	--consume-config) CONSUME_CONFIG=yes ;;
 	-h|--help) awk 'NR > 2 && /^#/ { sub(/^# ?/, ""); print; next } NR > 2 { exit }' "$0"; exit 0 ;;
 	*) die "unknown option $1" ;;
@@ -164,8 +189,13 @@ esac
 # --status: the graphical installer asks it first (re-attaching to an
 # installation that runs, or offering to clean up after one that was killed).
 if [ "$_action" = status ]; then
-	_sr=$(st_get run) _sp=$(st_get pid) _ss=$(st_get state)
-	if lock_held; then printf 'busy\t%s\t%s\n' "$_sp" "$_sr"
+	_sr=$(st_get run) _ss=$(st_get state)
+	# busy: with the process and the run when an installation runs; with
+	# neither when the lock is held by something else (a clean-up, or an
+	# installation that has not written its status yet: the status then
+	# still names the run before it, which is not the one that runs)
+	if _bp=$(install_pid); then printf 'busy\t%s\t%s\n' "$_bp" "$_sr"
+	elif lock_held; then printf 'busy\t\t\n'
 	else
 		case "$_ss" in
 		running|stopping) printf 'crashed\t%s\n' "$_sr" ;;
@@ -177,9 +207,9 @@ if [ "$_action" = status ]; then
 fi
 # --probe while an installation runs: only that (and at once: the graphical
 # installer then shows the running installation instead of its pages)
-if [ "$_action" = probe ] && lock_held; then
-	printf 'busy\t%s\t%s\n' "$(st_get pid)" "$(st_get run)"
-	exit 0
+if [ "$_action" = probe ]; then
+	if _bp=$(install_pid); then printf 'busy\t%s\t%s\n' "$_bp" "$(st_get run)"; exit 0; fi
+	lock_held && { printf 'busy\t\t\n'; exit 0; }
 fi
 
 # --stop: the installation runs as root, from a graphical installer that
@@ -192,12 +222,15 @@ kill_tree() {
 	kill -TERM "$1" 2>/dev/null || true
 }
 if [ "$_action" = stop ]; then
-	_sp=$(st_get pid)
-	if ! lock_held || ! proc_alive "$_sp"; then echo "not running"; exit 0; fi
-	: > "$STATE_DIR/stop" 2>/dev/null || true
-	st_put state stopping
-	kill -TERM "$_sp" 2>/dev/null || true
-	for _kc in $(pgrep -P "$_sp" 2>/dev/null); do kill_tree "$_kc"; done
+	_sp=$(install_pid) || { echo "not running"; exit 0; }
+	# Already removing what it made (it failed, or an earlier Stop): that
+	# must not be interrupted, and it is not a stop: only wait for it.
+	if [ -z "$(st_get cleaning)" ]; then
+		: > "$STATE_DIR/stop" 2>/dev/null || true
+		st_put state stopping
+		kill -TERM "$_sp" 2>/dev/null || true
+		for _kc in $(pgrep -P "$_sp" 2>/dev/null); do kill_tree "$_kc"; done
+	fi
 	_i=0
 	while proc_alive "$_sp" && [ "$_i" -lt 120 ]; do sleep 1; _i=$((_i + 1)); done
 	if proc_alive "$_sp"; then echo "still running"; exit 1; fi
@@ -216,7 +249,8 @@ if [ "$_action" = install ]; then
 	[ -n "$RUN_ID" ] && exec >> "$STATE_DIR/out" 2>&1 < /dev/null
 	# (until cleanup() takes over below: a check that stops the run still
 	# ends it properly)
-	trap 'ST_EXIT=$?; ST_STATE=failed; ST_CLEANUP=none; st_write' EXIT
+	trap 'ST_EXIT=$?; ST_STATE=failed; [ -e "$STATE_DIR/stop" ] && ST_STATE=stopped; ST_CLEANUP=none; st_write
+		rm -f "$STATE_DIR/stop"' EXIT
 	trap 'exit 130' INT TERM
 	trap 'exit 129' HUP
 	trap 'exit 141' PIPE
@@ -273,7 +307,8 @@ fi
 # (SIGHUP), or a stop (SIGTERM). So: every signal leads here, nothing here
 # may stop on a failed write, and a second signal cannot interrupt it.
 PHASE=ask POOL_CREATED=no GELI_ATTACHED=no GELI_KEYFILE="" NEW_PARTS=""
-DEV_MOUNTED=no ESP_MOUNTED=no EFI_TMP_MOUNT="" BOOT_TOUCHED=no
+DEV_MOUNTED=no ESP_MOUNTED=no BOOT_TOUCHED=no SB_KEYS_TMP="" SB_FIRMWARE_PENDING=""
+EFI_DIR_BACKUP="" EFI_ENTRY_OLD=""
 # cmsg TEXT   a cleanup message: to the log, and to the output while it is there
 cmsg() { _log "$*"; printf '%s\n' "$*" >&2 2>/dev/null || true; }
 # stop_mnt_users   end the programs still using the new system (the desktop
@@ -298,9 +333,18 @@ cleanup() {
 	set +e
 	ui_restore_tty 2>/dev/null
 	[ -n "$GELI_KEYFILE" ] && rm -f "$GELI_KEYFILE"
+	[ -n "$SB_KEYS_TMP" ] && rm -rf "$SB_KEYS_TMP"
 	umount "$ESP_TMP" 2>/dev/null
-	[ -n "$EFI_TMP_MOUNT" ] && { umount "$EFI_TMP_MOUNT" 2>/dev/null; rmdir "$EFI_TMP_MOUNT" 2>/dev/null; }
+	# (disk_efi_systems mounts there in a subshell, which a signal ends without a trap)
+	umount "$EFI_PROBE_DIR" 2>/dev/null || umount -f "$EFI_PROBE_DIR" 2>/dev/null
+	rmdir "$EFI_PROBE_DIR" 2>/dev/null
 	if [ "$PHASE" = install ]; then
+		# (--stop then waits for this instead of interrupting it; the window
+		# says why: cleaning=stop after a stop, failure after an error)
+		if [ "$_action" = install ]; then
+			if [ -e "$STATE_DIR/stop" ]; then st_put cleaning stop; else st_put cleaning failure; fi
+			st_put state stopping
+		fi
 		cmsg ""
 		cmsg "The installation did not finish. Cleaning up..."
 		stop_mnt_users
@@ -454,10 +498,11 @@ part_list() {
 # also with .eli) mapped back to the partition
 parts_in_use() {
 	_gl=$(glabel status -s 2>/dev/null)
-	{ mount -p 2>/dev/null | awk '$1 ~ /^\/dev\// { print $1 }'
-	  swapctl -l 2>/dev/null | awk 'NR > 1 { print $1 }'
-	  zpool status -P 2>/dev/null | awk '$1 ~ /^\/dev\// { print $1 }'
-	  geli status -s 2>/dev/null | awk '{ print $1; print $3 }'
+	{
+		mount -p 2>/dev/null | awk '$1 ~ /^\/dev\// { print $1 }'
+		swapctl -l 2>/dev/null | awk 'NR > 1 { print $1 }'
+		zpool status -P 2>/dev/null | awk '$1 ~ /^\/dev\// { print $1 }'
+		geli status -s 2>/dev/null | awk '{ print $1; print $3 }'
 	} | sed -E 's#^/dev/##; s#\.eli$##' | while read -r _x; do
 		case "$_x" in
 		gpt/*|gptid/*|label/*|ufs/*|iso9660/*|diskid/*|msdosfs/*)
@@ -468,10 +513,14 @@ parts_in_use() {
 }
 
 # zfs_part_kind PART   what an fbsd-zfs partition of ours holds:
-#   finished    a pool with the @installed snapshot (do_finish makes it)
-#   unfinished  a pool without it (an installation that did not finish)
+#   unfinished  a pool still marked lunabsd:installing=yes (do_pool marks it
+#               when it makes it, do_finish takes the mark away)
+#   finished    a pool without the mark that do_finish finished
+#               (lunabsd:installed, or the @installed snapshot of older ones)
 #   empty       no file system at all (stopped before the pool was made)
-#   unknown     anything else (encrypted, damaged): never removed
+#   unknown     anything else (encrypted, damaged, a pool with neither: an
+#               older installer's, or a finished one whose snapshot was
+#               deleted): never removed
 # The pool is imported read-only, under a temporary name, without mounting.
 zfs_part_kind() {
 	# (-u: also what cannot be mounted itself: zfs, geli)
@@ -485,7 +534,10 @@ zfs_part_kind() {
 	[ -n "$_guid" ] || { echo unknown; return 0; }
 	_tp="fbsstale$$"
 	if zpool import -N -f -d "/dev/$1" -o readonly=on -o cachefile=none -t "$_guid" "$_tp" >> "$LOG" 2>&1; then
-		if zfs list -H -t snapshot -o name "$_tp@installed" > /dev/null 2>&1; then _zk=finished; else _zk=unfinished; fi
+		if [ "$(zfs get -H -o value lunabsd:installing "$_tp" 2>/dev/null)" = yes ]; then _zk=unfinished
+		elif [ "$(zfs get -H -o value lunabsd:installed "$_tp" 2>/dev/null)" != - ] ||
+			zfs list -H -t snapshot -o name "$_tp@installed" > /dev/null 2>&1; then _zk=finished
+		else _zk=unknown; fi
 		zpool export "$_tp" >> "$LOG" 2>&1 || zpool export -f "$_tp" >> "$LOG" 2>&1 || true
 		echo "$_zk"
 	else
@@ -534,7 +586,9 @@ EOF
 # killed outright (no cleanup) still holds on DISK: its pool imported at
 # $MNT, mounts there, attached encryption, swap. Only our own pieces: pools
 # named zroot/zrootN with altroot $MNT whose devices are fbsd-zfs partitions
-# of DISK. Nothing else is touched.
+# of DISK and that are still marked lunabsd:installing=yes (never a finished
+# system someone imported at /mnt to repair it). Nothing else is touched.
+# Called only when the status says a run on DISK was killed.
 release_disk() {
 	_gl=$(glabel status -s 2>/dev/null)
 	_ours=$(part_list "$1" | awk -F'\t' '$3 ~ /^fbsd-(zfs|swap)[0-9]*$/ { print $1 }')
@@ -549,6 +603,7 @@ release_disk() {
 			printf '%s\n' "$_ours" | grep -qx "$_v" || _mine=no
 		done
 		[ -n "$_rv" ] && [ "$_mine" = yes ] || continue
+		[ "$(zfs get -H -o value lunabsd:installing "$_rp" 2>/dev/null)" = yes ] || continue
 		_log "cleanup $1: releasing the pool $_rp left by an installation that was killed"
 		umount -f "$MNT/dev" 2>/dev/null || true
 		umount -f "$MNT/boot/efi" 2>/dev/null || true
@@ -622,9 +677,10 @@ disk_removable() {
 # systems it starts ("linux, Microsoft"); BOOT (the fallback path) left out
 disk_efi_systems() {
 	_ee=$(esp_of "$1"); [ -n "$_ee" ] || return 0
-	_em=$(mktemp -d)
+	# (a fixed place cleanup() knows: this runs in $(...), whose variables it never sees)
+	_em=$EFI_PROBE_DIR
+	mkdir -p "$_em" 2>/dev/null || return 0
 	mount -t msdosfs -o ro "/dev/$_ee" "$_em" 2>/dev/null || { rmdir "$_em"; return 0; }
-	EFI_TMP_MOUNT=$_em
 	for _ed in "$_em"/EFI/*/; do
 		[ -d "$_ed" ] || continue
 		_ed=${_ed%/}; _ed=${_ed##*/}
@@ -632,7 +688,6 @@ disk_efi_systems() {
 	done | paste -sd, - | sed 's/,/, /g'
 	umount "$_em" 2>/dev/null || true
 	rmdir "$_em" 2>/dev/null || true
-	EFI_TMP_MOUNT=""
 }
 
 # efi_systems DISK here|elsewhere   firmware boot entries (not FreeBSD's)
@@ -765,7 +820,8 @@ EOF
 		# ("could not connect to X: ...", "Connected to X, but ..."): said once
 		_err=${_err##*luna-wifi: }
 		case "$_err" in
-		*"$_ssid"*) ui_msg "Wi-Fi" "$(printf '%s\n' "$_err" | awk 'NR == 1 { $0 = toupper(substr($0, 1, 1)) substr($0, 2) } 1')" ;;
+		"could not connect to $_ssid:"*|"Connected to $_ssid,"*|"the password was not accepted by $_ssid:"*)
+			ui_msg "Wi-Fi" "$(printf '%s\n' "$_err" | awk 'NR == 1 { $0 = toupper(substr($0, 1, 1)) substr($0, 2) } 1')" ;;
 		*) ui_msg "Wi-Fi" "Could not connect to $_ssid: ${_err:-no reason given}" ;;
 		esac
 	done
@@ -826,9 +882,13 @@ alongside_check() {
 	elif [ -z "$(esp_of "$1")" ]; then _alongside_ok=no _why="there is no EFI system partition on this disk"
 	elif [ "$FREE_GB" -lt "$MIN_GB" ]; then
 		_alongside_ok=no
-		_lgb=$(stale_parts "$1" | awk -F'\t' '$4 == "unfinished" || $4 == "empty" { b += $2 } END { print int(b / 1073741824) }')
+		_lst=$(stale_parts "$1")
+		_lgb=$(printf '%s\n' "$_lst" | awk -F'\t' '$4 == "unfinished" || $4 == "empty" { b += $2 } END { print int(b / 1073741824) }')
+		_ugb=$(printf '%s\n' "$_lst" | awk -F'\t' '$4 == "unknown" { b += $2 } END { print int(b / 1073741824) }')
 		if [ "${_lgb:-0}" -gt 0 ]; then
 			_why="only $FREE_GB GB is unallocated, because an installation that did not finish still takes $_lgb GB: remove it first (the installer offers this)"
+		elif [ "${_ugb:-0}" -gt 0 ]; then
+			_why="only $FREE_GB GB is unallocated; FreeBSD partitions the installer cannot check take $_ugb GB (an earlier installation?): if you do not need them, remove them by hand (docs/TROUBLESHOOTING.md, 'Partitions left by an installation that did not finish')"
 		else
 			_why="only $FREE_GB GB is unallocated; at least $MIN_GB GB is needed (shrink a partition in Windows Disk Management or with GParted first)"
 		fi
@@ -842,6 +902,11 @@ ask_leftovers() {
 	[ "$UI_MODE" = auto ] && return 0
 	_lo=$(stale_parts "$INSTALL_DISK" | awk -F'\t' '$4 == "unfinished" || $4 == "empty" { n++; b += $2 } END { if (n) print n, int(b / 1073741824) }')
 	[ -n "$_lo" ] || return 0
+	# (a dry run holds no lock and writes nothing: it only says so)
+	if [ "$DRY_RUN" = yes ]; then
+		ui_msg "Unfinished installation" "$INSTALL_DISK has ${_lo%% *} partition(s) (${_lo#* } GB) left by an installation of $DISTRO_NAME that did not finish. (Dry run: nothing is removed; a real installation offers to remove them.)"
+		return 0
+	fi
 	ui_yesno "Unfinished installation" "$INSTALL_DISK has ${_lo%% *} partition(s) (${_lo#* } GB) left by an installation of $DISTRO_NAME that did not finish. Nothing else uses them.
 
 Remove them, so the space is free again?" yes || return 0
@@ -1387,8 +1452,11 @@ do_pool() {
 	fi
 	step "Creating the ZFS pool $POOL"
 	mkdir -p "$MNT"
+	# lunabsd:installing=yes until do_finish: what tells an unfinished
+	# installation's pool from a finished system (zfs_part_kind)
 	run zpool create -f -o altroot="$MNT" -o ashift=12 -o autotrim=on \
-		-O compression=lz4 -O atime=off -O xattr=sa -O mountpoint=none "$POOL" "$ZDEV"
+		-O compression=lz4 -O atime=off -O xattr=sa -O mountpoint=none \
+		-O lunabsd:installing=yes "$POOL" "$ZDEV"
 	POOL_CREATED=yes
 	run zfs create -o mountpoint=none "$POOL/ROOT"
 	run zfs create -o mountpoint=/ -o canmount=noauto "$POOL/ROOT/default"
@@ -1519,9 +1587,17 @@ do_boot() {
 	BOOT_TOUCHED=yes
 	if [ -n "$ESP_DEV" ]; then
 		mkdir -p "$MNT/boot/efi"
-		run mount -t msdosfs "/dev/$ESP_DEV" "$MNT/boot/efi"
+		# (yes first: a signal between the mount and the next line still unmounts it)
 		ESP_MOUNTED=yes
-		[ -d "$MNT/boot/efi/EFI/freebsd" ] || EFI_DIR_NEW=yes
+		run mount -t msdosfs "/dev/$ESP_DEV" "$MNT/boot/efi"
+		if [ -d "$MNT/boot/efi/EFI/freebsd" ]; then
+			# another FreeBSD on this EFI partition: what it had, for boot_undo
+			EFI_DIR_BACKUP=/tmp/fbs-efi-freebsd.$$
+			rm -rf "$EFI_DIR_BACKUP"
+			cp -Rp "$MNT/boot/efi/EFI/freebsd" "$EFI_DIR_BACKUP" 2>> "$LOG" || EFI_DIR_BACKUP=""
+		else
+			EFI_DIR_NEW=yes
+		fi
 		mkdir -p "$MNT/boot/efi/EFI/freebsd"
 		cp "$MNT/boot/loader.efi" "$MNT/boot/efi/EFI/freebsd/loader.efi"
 		# Tell the loader which dataset to boot, so it never guesses on a
@@ -1576,18 +1652,40 @@ sb_boot() {
 	sb_install_chain "$MNT/boot/efi" "$_k/loader.efi" "$_k" "$SB_PLAN" "$_fb" "$MNT$SB_SHARE" || return 1
 	sb_sha256 "$MNT/boot/loader.efi" > "$_k/loader.sha256"
 	printf '# Written by FreeBSD-setup\nMODE=%s\nFALLBACK=%s\n' "$SB_PLAN" "$_fb" > "$_k/mode"
+	# The firmware changes (shim's key request, the keys in Setup Mode) cannot
+	# be taken back: sb_firmware makes them once the installation finished.
 	if [ "$SB_PLAN" = shim ]; then
 		EFI_START=EFI/freebsd/shimx64.efi
 		sb_mok_has "$_k/db.cer" && return 0
-		SB_CODE=$(sb_code)
-		sb_mok_request "$_k/db.cer" "$SB_CODE" >> "$LOG" 2>&1 || {
-			SB_CODE=""
-			warn "could not ask shim to add this computer's key; at the first start choose 'Enroll key from disk' and the file EFI/freebsd/$SB_KEYFILE (docs/SECUREBOOT.md)"
-		}
+		SB_FIRMWARE_PENDING=mok
 	else
-		sb_enroll_own "$_k" >> "$LOG" 2>&1 || return 1
+		[ "$(sb_state)" = setup ] || { _log "secure boot: the firmware is not in Setup Mode"; return 1; }
+		SB_FIRMWARE_PENDING=own
 	fi
 	return 0
+}
+
+# sb_firmware   (last, after the installation finished: a stop no longer
+# removes the system that holds the keys) shim's request to add this
+# computer's key, or the keys in the firmware in Setup Mode; with the copy
+# of the keys do_finish made before the pool was exported
+sb_firmware() {
+	[ -n "$SB_FIRMWARE_PENDING" ] && [ -n "$SB_KEYS_TMP" ] || return 0
+	case "$SB_FIRMWARE_PENDING" in
+	mok)
+		SB_CODE=$(sb_code)
+		sb_mok_request "$SB_KEYS_TMP/db.cer" "$SB_CODE" >> "$LOG" 2>&1 || {
+			SB_CODE=""
+			warn "could not ask shim to add this computer's key; at the first start choose 'Enroll key from disk' and the file EFI/freebsd/$SB_KEYFILE (docs/SECUREBOOT.md)"
+		} ;;
+	own)
+		sb_enroll_own "$SB_KEYS_TMP" >> "$LOG" 2>&1 || {
+			SB_PLAN=none
+			warn "Secure Boot could not be set up (details: /tmp/freebsd-install.log). Switch Secure Boot off in the firmware settings to start $DISTRO_NAME; later, run: doas secureboot enable"
+		} ;;
+	esac
+	SB_FIRMWARE_PENDING=""
+	rm -rf "$SB_KEYS_TMP"; SB_KEYS_TMP=""
 }
 
 # Numbers of the firmware entries named "FreeBSD" that start the loader on
@@ -1601,6 +1699,9 @@ efi_ours() {
 
 efi_entry() {
 	ESP_UUID=$(esp_uuid "$INSTALL_DISK")
+	# (another FreeBSD on this EFI partition: its entry, for boot_undo)
+	[ -n "$EFI_DIR_BACKUP" ] && EFI_ENTRY_OLD=$(efibootmgr -v 2>/dev/null | efi_entries |
+		awk -F'|' -v u="$ESP_UUID" '$2 == "FreeBSD" && index(tolower($3), tolower(u)) { print $3; exit }')
 	# Remove our own entries left by an earlier attempt, then add a new one.
 	for _b in $(efi_ours); do
 		efibootmgr -B -b "$_b" >/dev/null 2>&1 || true
@@ -1635,7 +1736,14 @@ boot_undo() {
 	if [ "$INSTALL_MODE" = alongside ] && [ -n "${ESP_DEV:-}" ]; then
 		_bu=$(mktemp -d /tmp/fbs-undo.XXXXXX) || return 0
 		if mount -t msdosfs "/dev/$ESP_DEV" "$_bu" 2>/dev/null; then
-			[ "${EFI_DIR_NEW:-no}" = yes ] && rm -rf "$_bu/EFI/freebsd"
+			if [ "${EFI_DIR_NEW:-no}" = yes ]; then
+				rm -rf "$_bu/EFI/freebsd"
+			elif [ -n "$EFI_DIR_BACKUP" ] && [ -d "$EFI_DIR_BACKUP" ]; then
+				# another FreeBSD's loader and loader.env, as they were
+				rm -rf "$_bu/EFI/freebsd" && cp -Rp "$EFI_DIR_BACKUP" "$_bu/EFI/freebsd"
+				_eo=$(efi_file "$EFI_ENTRY_OLD")
+				[ -n "$_eo" ] && [ -f "$_bu$_eo" ] && efibootmgr -c -l "$_bu$_eo" -L FreeBSD >> "$LOG" 2>&1
+			fi
 			if [ "${LIMINE_ADDED:-no}" = yes ] && [ -f "$_bu/$LIMINE_CONF.before-freebsd" ]; then
 				mv -f "$_bu/$LIMINE_CONF.before-freebsd" "$_bu/$LIMINE_CONF"
 			fi
@@ -1644,6 +1752,7 @@ boot_undo() {
 		fi
 		rmdir "$_bu" 2>/dev/null
 	fi
+	[ -n "$EFI_DIR_BACKUP" ] && rm -rf "$EFI_DIR_BACKUP"
 	if [ -n "${EFI_ENTRY_ADDED:-}" ]; then
 		efibootmgr -B -b "$EFI_ENTRY_ADDED" >> "$LOG" 2>&1
 	fi
@@ -1719,8 +1828,9 @@ do_setup() {
 	# install when the running kernel - this live system's - has Linux support.
 	kldload -n linux64 2>/dev/null || true
 	kldload -n linux 2>/dev/null || true
-	mount -t devfs devfs "$MNT/dev"
+	# (yes first: a signal between the mount and the next line still unmounts it)
 	DEV_MOUNTED=yes
+	mount -t devfs devfs "$MNT/dev"
 	_rc=0
 	chroot "$MNT" /usr/bin/env -u SSL_CA_CERT_FILE FBS_TARGET=chroot \
 		/bin/sh "$FBS_SHARE/setup.sh" --chroot --yes --user "$USERNAME" || _rc=$?
@@ -1745,6 +1855,16 @@ do_setup() {
 
 do_finish() {
 	step "Finishing"
+	# finished: no longer marked as being installed (zfs_part_kind)
+	run zfs inherit lunabsd:installing "$POOL"
+	run zfs set lunabsd:installed="$(date -u +%Y-%m-%dT%H:%MZ)" "$POOL"
+	# (the keys live in the pool, which is exported below: sb_firmware's copy)
+	if [ -n "$SB_FIRMWARE_PENDING" ]; then
+		SB_KEYS_TMP=$(mktemp -d /tmp/fbs-sbkeys.XXXXXX) && cp -Rp "$MNT$SB_KEYS/." "$SB_KEYS_TMP/" || {
+			[ -n "$SB_KEYS_TMP" ] && rm -rf "$SB_KEYS_TMP"; SB_KEYS_TMP="" SB_FIRMWARE_PENDING="" SB_PLAN=none
+			warn "Secure Boot could not be set up (its keys could not be read). Switch Secure Boot off in the firmware settings to start $DISTRO_NAME; later, run: doas secureboot enable"
+		}
+	fi
 	cp "$LOG" "$MNT/var/log/freebsd-install.log" 2>/dev/null || true
 	zfs snapshot -r "$POOL@installed" 2>/dev/null || true
 	# Only the new pool: the LunaBSD live system itself runs from ZFS.
@@ -1752,7 +1872,9 @@ do_finish() {
 		zfs unmount "$_ds" 2>/dev/null || true
 	done
 	zpool export "$POOL" >> "$LOG" 2>&1 || warn "could not export the pool cleanly; it is still fine to reboot"
+	if [ -n "$EFI_DIR_BACKUP" ]; then rm -rf "$EFI_DIR_BACKUP"; EFI_DIR_BACKUP=""; fi
 	PHASE=finished
+	sb_firmware
 }
 
 # ------------------------------------------------------------------ probe ---
@@ -1821,7 +1943,13 @@ if [ -n "$CLEANUP_DISK" ]; then
 	case "$CLEANUP_DISK" in *[!a-z0-9]*|"") die "--cleanup needs a disk name, e.g. nda0" ;; esac
 	# shellcheck disable=SC2046
 	in_list "$CLEANUP_DISK" $(sysctl -n kern.disks) || die "there is no disk $CLEANUP_DISK"
-	release_disk "$CLEANUP_DISK"
+	# what a killed installation (its status says it runs; nothing runs: we
+	# hold the lock) still holds on this disk; nothing of anyone else's
+	_ss=$(st_get state)
+	if [ "$(st_get disk)" = "$CLEANUP_DISK" ] && { [ "$_ss" = running ] || [ "$_ss" = stopping ]; } &&
+		! proc_alive "$(st_get pid)"; then
+		release_disk "$CLEANUP_DISK"
+	fi
 	# shellcheck disable=SC2046
 	in_list "$CLEANUP_DISK" $(disk_candidates) ||
 		die "$CLEANUP_DISK cannot be cleaned up: it is the installer's own disk, or in use"

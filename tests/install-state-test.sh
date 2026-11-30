@@ -42,8 +42,19 @@ zpool() {
 	export) echo "export $*" >> "$T/zcalls" ;;
 	esac
 }
-zfs() { [ -f "$T/finished" ]; }
-reset() { rm -f "$T"/mounts "$T"/swap "$T"/geli "$T"/fs.* "$T"/zstatus "$T"/zcalls "$T"/importable "$T"/finished; GPART_LIST="$D/gpart-list-vtbd0.txt"; }
+# the imported pool: marked as being installed (zmark), marked finished by
+# do_finish (installed), and/or with an @installed snapshot (finished)
+zfs() {
+	case "$1" in
+	get)	# zfs get -H -o value PROPERTY POOL
+		case "$5" in
+		lunabsd:installing) if [ -f "$T/zmark" ]; then echo yes; else echo -; fi ;;
+		lunabsd:installed) if [ -f "$T/installed" ]; then echo 2026-11-30T06:00Z; else echo -; fi ;;
+		esac ;;
+	list) [ -f "$T/finished" ] ;;
+	esac
+}
+reset() { rm -f "$T"/mounts "$T"/swap "$T"/geli "$T"/fs.* "$T"/zstatus "$T"/zcalls "$T"/importable "$T"/finished "$T"/zmark "$T"/installed; GPART_LIST="$D/gpart-list-vtbd0.txt"; }
 stale() { stale_parts vtbd0 | awk -F'\t' '{ printf "%s%s=%s", (NR > 1 ? " " : ""), $1, $4 }'; }
 
 # ------------------------------------------------------------ part_list ---
@@ -52,13 +63,19 @@ check "part_list reads gpart list (empty label as -)" \
 	"$(part_list vtbd0 | awk -F'\t' '{ printf "%s%s %s %s %s", (NR > 1 ? "|" : ""), $1, $2, $3, $6 }')"
 
 # ---------------------------------------------------------- stale_parts ---
-reset; echo zfs > "$T/fs.vtbd0p3"; : > "$T/importable"
-check "unfinished pool: its partition and its swap are listed" "vtbd0p3=unfinished vtbd0p4=unfinished" "$(stale)"
+reset; echo zfs > "$T/fs.vtbd0p3"; : > "$T/importable"; : > "$T/zmark"
+check "unfinished pool (still marked lunabsd:installing): its partition and its swap are listed" "vtbd0p3=unfinished vtbd0p4=unfinished" "$(stale)"
 check "the pool is imported read-only, under another name, and exported again" "yes yes" \
 	"$(grep -q 'import import -N -f -d /dev/vtbd0p3 -o readonly=on -o cachefile=none -t 1234' "$T/zcalls" && echo yes) $(grep -q '^export export fbsstale' "$T/zcalls" && echo yes)"
 
+reset; echo zfs > "$T/fs.vtbd0p3"; : > "$T/importable"; : > "$T/installed"
+check "a finished installation (do_finish took the mark away) is never listed, nor its swap" "" "$(stale)"
 reset; echo zfs > "$T/fs.vtbd0p3"; : > "$T/importable"; : > "$T/finished"
-check "a finished installation (@installed) is never listed, nor its swap" "" "$(stale)"
+check "an older installer's finished system (@installed, no mark) is never listed" "" "$(stale)"
+reset; echo zfs > "$T/fs.vtbd0p3"; : > "$T/importable"; : > "$T/zmark"; : > "$T/installed"
+check "the mark wins (do_finish failed between its two steps): unfinished" "vtbd0p3=unfinished vtbd0p4=unfinished" "$(stale)"
+reset; echo zfs > "$T/fs.vtbd0p3"; : > "$T/importable"
+check "no mark and no snapshot (deleted by its user, or an older installer's): unknown, never removed" "vtbd0p3=unknown vtbd0p4=unknown" "$(stale)"
 
 reset; echo geli > "$T/fs.vtbd0p3"
 check "encrypted: cannot be checked, so unknown (never removed)" "vtbd0p3=unknown vtbd0p4=unknown" "$(stale)"
@@ -116,8 +133,8 @@ check "--status: the last run ended" "ended${TAB}G7${TAB}done${TAB}0" "$(st)"
 printf 'run=G8\npid=4243\nstate=running\n' > "$T/s2/status"
 check "--status: says running but holds no lock: crashed" "crashed${TAB}G8" "$(st)"
 : > "$T/locked"
-check "--status: running" "busy${TAB}4243${TAB}G8" "$(st)"
-check "--probe while an installation runs: only busy, at once" "busy${TAB}4243${TAB}G8" \
+check "--status: the lock is held, but not by that run (it is dead): busy, naming nothing" "busy${TAB}${TAB}" "$(st)"
+check "--probe while the lock is held: only busy, at once" "busy${TAB}${TAB}" \
 	"$(env T="$T" PATH="$T/bin:$PATH" FBS_STATE_DIR="$T/s2" FBS_LOCK_FILE="$T/lock" sh "$HERE/../install.sh" --probe 2>&1)"
 # a second installation is refused and tells the graphical installer why
 out=$(env T="$T" PATH="$T/bin:$PATH" FBS_STATE_DIR="$T/s2" FBS_LOCK_FILE="$T/lock" sh "$HERE/../install.sh" --config /dev/null --yes --run-id G9 2>&1); rc=$?
@@ -125,6 +142,41 @@ check "a second installation is refused (exit 75)" "75" "$rc"
 check "... with a reason for the graphical installer" "another installation is running (process 4243): wait for it to finish, or stop it first" "$(cat "$T/s2/refused.G9" 2>/dev/null)"
 check "... and the running one's status is left alone" "G8 running" "$(sed -n 's/^run=//p' "$T/s2/status") $(sed -n 's/^state=//p' "$T/s2/status")"
 rm -f "$T/locked"
+
+# ---------------------------------------------------------------- --stop ---
+inst() { env T="$T" PATH="$T/bin:$PATH" FBS_STATE_DIR="$T/s2" FBS_LOCK_FILE="$T/lock" sh "$HERE/../install.sh" "$@" 2>&1; }
+# a stand-in installation: a script called install.sh (as --stop checks), which
+# notes how it ended
+mkdir -p "$T/run"
+cat > "$T/run/install.sh" <<'STUB'
+trap 'echo TERM > "$T/run/ended"; exit 143' TERM
+i=0; while [ $i -lt ${STUB_TICKS:-100} ]; do sleep 0.1; i=$((i + 1)); done
+echo normal > "$T/run/ended"
+STUB
+start_stub() { rm -f "$T/run/ended" "$T/s2/stop"; env T="$T" STUB_TICKS="${1:-100}" sh "$T/run/install.sh" 2>/dev/null & STUB=$!; sleep 0.2; }
+start_stub
+printf 'run=G10\npid=%s\nstate=running\n' "$STUB" > "$T/s2/status"
+check "--status: a live installation whose lockf is gone still counts (busy)" "busy${TAB}$STUB${TAB}G10" "$(inst --status)"
+check "--stop: stops it" "stopped" "$(inst --stop)"
+check "... with TERM" "TERM stopping" "$(cat "$T/run/ended" 2>/dev/null) $(sed -n 's/^state=//p' "$T/s2/status")"
+wait "$STUB" 2>/dev/null
+# a pid from an old status that another program has now
+sleep 30 & OTHER=$!
+printf 'run=G11\npid=%s\nstate=running\n' "$OTHER" > "$T/s2/status"
+: > "$T/locked"
+check "--stop: the pid is not an installation's: nothing is signalled" "not running" "$(inst --stop)"
+check "... it still runs, and the status is not touched" "yes running" "$(kill -0 "$OTHER" 2>/dev/null && echo yes) $(sed -n 's/^state=//p' "$T/s2/status")"
+kill "$OTHER" 2>/dev/null; wait "$OTHER" 2>/dev/null
+rm -f "$T/locked"
+printf 'run=G12\npid=%s\nstate=done\n' "$$" > "$T/s2/status"
+check "--stop: a run that ended is not stopped" "not running" "$(inst --stop)"
+# already cleaning up after a failure: waited for, never interrupted, not a stop
+start_stub 10
+printf 'run=G13\npid=%s\nstate=stopping\ncleaning=failure\n' "$STUB" > "$T/s2/status"
+check "--stop during the cleanup: waits for it" "stopped" "$(inst --stop)"
+check "... without a signal, and without saying it was stopped" "normal no" "$(cat "$T/run/ended" 2>/dev/null) $([ -e "$T/s2/stop" ] && echo yes || echo no)"
+wait "$STUB" 2>/dev/null
+check "--run-id needs a value" "yes" "$(inst --config /dev/null --yes --run-id | grep -q 'run-id needs a value' && echo yes)"
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

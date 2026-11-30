@@ -232,10 +232,18 @@ fetch -qo- https://raw.githubusercontent.com/nimonht/lunabsd-setup/BRANCH/bootst
   last (`do_boot` after the desktop stage), so a stop never leaves an entry
   pointing at nothing; `PHASE=finished` (set at the end of `do_finish`) is
   what keeps a finished system from being removed. Leftovers of a run that
-  was killed outright: `stale_parts` (only `fbsd-zfs*`/`fbsd-swap*`, a pool
-  without the `@installed` snapshot, imported read-only to check; encrypted
-  ones are "unknown" and never touched). `fstyp` needs `-u` to report zfs and
-  geli at all. Tested on the live system in QEMU: stop, broken pipe, kill -9,
+  was killed outright: `stale_parts` (only `fbsd-zfs*`/`fbsd-swap*` whose pool
+  still has the user property `lunabsd:installing=yes`, set by `zpool create`
+  and taken away by `do_finish`: never the `@installed` snapshot alone, which
+  users delete; imported read-only to check; encrypted ones and pools with no
+  mark are "unknown" and never touched). `fstyp` needs `-u` to report zfs and
+  geli at all. Firmware changes that cannot be undone (Secure Boot keys in
+  Setup Mode, shim's key request) come after `PHASE=finished` (`sb_firmware`).
+  `--stop` signals only a process the status names that is running `install.sh`,
+  and only waits when the run is already cleaning up (`cleaning=stop|failure`). "Busy" is
+  the lock (asked three times: a check holds it for a moment) or that process
+  alive: lockf can die (SIGHUP) before the installation it started.
+  Tested on the live system in QEMU: stop, broken pipe, kill -9,
   a finished install left alone.
 - FreeBSD's `py312-qt6-pyqt` 6.11.0 with Qt 6.11.2+ loses every
   `pyqtSlot(result=...)` value (QML gets undefined; another project/another project

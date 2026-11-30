@@ -26,8 +26,14 @@ install_file "$REPO_DIR/files/desktop/50-freebsd-setup.rules" /usr/local/etc/pol
 
 # Keyboard layout for X11 programs and the SDDM login screen.
 if [ -n "${KEYBOARD_LAYOUT:-}" ]; then
-	_xkb=$KEYBOARD_LAYOUT _var=""
-	case "$_xkb" in us-intl) _xkb=us _var=intl ;; esac
+	_xkb=$KEYBOARD_LAYOUT _var="" _opt=""
+	case "$_xkb" in
+	us-intl) _xkb=us _var=intl ;;
+	# non-Latin: US first (the login screen takes the Latin password), Alt+Shift switches
+	ru|ua|gr) _xkb="us,$_xkb" _var="," _opt=grp:alt_shift_toggle ;;
+	esac
+	_optline=""
+	[ -n "$_opt" ] && _optline=$(printf '\n\tOption "XkbOptions" "%s"' "$_opt")
 	_kbc=$(mktemp)
 	cat > "$_kbc" <<XORG
 # Written by FreeBSD-setup.
@@ -35,7 +41,7 @@ Section "InputClass"
 	Identifier "keyboard"
 	MatchIsKeyboard "on"
 	Option "XkbLayout" "$_xkb"
-	Option "XkbVariant" "$_var"
+	Option "XkbVariant" "$_var"$_optline
 EndSection
 XORG
 	sys_file "$_kbc" /usr/local/etc/X11/xorg.conf.d/00-keyboard.conf || true

@@ -92,16 +92,22 @@ start it again and pick the entry marked "UEFI" in the boot menu.
 again. When an install stops half-way the installer cleans up after itself:
 it unmounts everything, releases the disk, and for side-by-side installs
 removes the partitions it had just created, so the free space is whole again.
-That also happens when the installer's window is closed or the computer is
-shut down during the installation, and with **Stop** in the installer.
+That also happens with **Stop** in the installer, when the installer's window
+is closed (the installation goes on; open the installer again to follow or
+stop it), and when the live system is shut down during the installation (it
+stops the installation first; if that takes longer than a minute, the shutdown
+goes on and the next start of the installer offers to remove what is left).
 
 **Partitions left by an installation that did not finish** (a power cut, or a
 LunaBSD stick older than December 2026): the installer finds them. Its Disk
 page (and the text installer) offers *Remove the unfinished installation*;
 from a terminal on the USB stick: `doas sh /usr/local/share/freebsd-setup/install.sh --cleanup <disk>`.
-It removes only partitions labelled `fbsd-zfs`/`fbsd-swap` whose system never
-finished installing (a finished LunaBSD has the `@installed` snapshot and is
-never touched, nor is an encrypted one it cannot look into). By hand, from
+It removes only partitions labelled `fbsd-zfs`/`fbsd-swap` whose system is
+still marked as being installed (the installer marks the pool
+`lunabsd:installing=yes` when it makes it and removes the mark when it
+finishes). A finished LunaBSD is never touched, nor is an encrypted one it
+cannot look into, nor a pool without that mark: one left by a stick older than
+December 2026 is listed as "cannot be checked" and is removed by hand (below). By hand, from
 the USB stick's Live System: `gpart show -l <disk>` lists them, then
 `zpool labelclear -f /dev/<partition>` and `gpart delete -i N <disk>`. From
 Linux: delete the two FreeBSD partitions in GParted or KDE Partition Manager
