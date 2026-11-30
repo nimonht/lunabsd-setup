@@ -13,4 +13,6 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("/usr/local/libexec/polkit-gnome-authentication-agent-1")
     -- Audio (no systemd user session on FreeBSD); harmless if already running.
     hl.exec_cmd("start-pipewire")
+    -- LunaBSD Hello: it quits at once when "Show at start" is off in it.
+    hl.exec_cmd("lunabsd-hello --autostart")
 end)

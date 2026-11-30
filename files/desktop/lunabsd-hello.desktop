@@ -1,0 +1,9 @@
+# Written by FreeBSD-setup: LunaBSD Hello opens at login, until "Show at start"
+# is switched off in it (that writes ~/.config/autostart/lunabsd-hello.desktop).
+[Desktop Entry]
+Type=Application
+Name=LunaBSD Hello
+Exec=lunabsd-hello --autostart
+Icon=lunabsd-hello
+NoDisplay=true
+X-KDE-autostart-phase=2

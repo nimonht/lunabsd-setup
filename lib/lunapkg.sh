@@ -1,7 +1,8 @@
 # lib/lunapkg.sh - LunaBSD's package repository (nimonht/lunabsd-pkg) on this
 # system: its key and LunaBSD.conf, and the switch from the plain copy of the
 # tree that installations get to the packages (lunabsd-setup, which brings
-# lunabsd-branding and lunabsd-caelestia), so that pkg upgrade updates it.
+# lunabsd-branding and lunabsd-caelestia), so that pkg upgrade updates it;
+# and LunaBSD's desktop apps (lunapkg_apps).
 # Sourced by stages/finish.sh and files/bin/sysup; needs only sh and pkg.
 # LUNAPKG_ROOT (tests only) is put in front of every system path.
 #
@@ -163,4 +164,17 @@ lunapkg_switch() {
 	mv "$_lold" "$_lt"
 	[ "$_llink" = no ] || ln -sf "${_lt#"${LUNAPKG_ROOT:-}"}/setup.sh" "$LUNAPKG_CMD"
 	return 1
+}
+
+# lunapkg_apps [LOG]   LunaBSD's desktop apps from the repository: LunaBSD
+# Hello (lunabsd-hello, which brings lunabsd-helper; Qt and polkit come from
+# FreeBSD's repository). 0: installed (now or before); 2: the repository does
+# not offer it (yet); 1: it could not be (switched off, not reachable, pkg failed).
+lunapkg_apps() {
+	_ll=${1:-/dev/null}
+	pkg info -e lunabsd-hello 2> /dev/null && return 0
+	lunapkg_enabled && lunapkg_ready || return 1
+	[ -n "$(pkg rquery -r LunaBSD '%n' lunabsd-hello 2> /dev/null)" ] || return 2
+	env ASSUME_ALWAYS_YES=yes pkg install -y lunabsd-hello >> "$_ll" 2>&1 || return 1
+	pkg info -e lunabsd-hello 2> /dev/null
 }

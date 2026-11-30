@@ -51,6 +51,21 @@ if lunapkg_configure "$REPO_DIR" && ! pkg info -e lunabsd-setup 2> /dev/null &&
 	esac
 fi
 
+# LunaBSD Hello, the welcome app (desktops only), from LunaBSD's repository.
+# It opens at every login until "Show at start" is switched off in it: the
+# XDG autostart entry here (KDE), and hypr-user.lua's line (Hyprland runs no
+# XDG autostart; caelestia stage).
+if [ "$DESKTOP" != none ] && lunapkg_enabled; then
+	_arc=0
+	lunapkg_apps "$LOG" || _arc=$?
+	case $_arc in
+	0) sys_file "$REPO_DIR/files/desktop/lunabsd-hello.desktop" /usr/local/etc/xdg/autostart/lunabsd-hello.desktop &&
+		say "LunaBSD Hello is installed: it opens at login (until \"Show at start\" is switched off in it)" ;;
+	2) say "LunaBSD's repository has no LunaBSD Hello yet; later: doas pkg install lunabsd-hello" ;;
+	*) say "LunaBSD Hello could not be installed now (details: $LOG); later: doas pkg install lunabsd-hello" ;;
+	esac
+fi
+
 printf '\n\033[1;32mSetup finished.\033[0m Log: %s\n' "$LOG"
 if [ -n "${WARNINGS:-}" ]; then
 	printf '\n\033[1;33mThings that need your attention:\033[0m%s\n' "$WARNINGS"

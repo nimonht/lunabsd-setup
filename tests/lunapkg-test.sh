@@ -30,12 +30,18 @@ query) [ -e "$T/db/$3.locked" ] && echo 1 || echo 0 ;;
 info) [ -e "$T/db/$3" ] ;;
 update) exit "$(cat "$T/update-rc" 2>/dev/null || echo 0)" ;;
 rquery) [ -e "$T/offers" ] || exit 0
-	if [ "$4" = "%v" ]; then cat "$T/pkgver" 2>/dev/null || echo 0.1.95; else echo lunabsd-setup; fi ;;
+	if [ "$4" = "%v" ]; then cat "$T/pkgver" 2>/dev/null || echo 0.1.95
+	elif [ "$5" = lunabsd-hello ]; then [ -e "$T/offers-hello" ] && echo lunabsd-hello
+	else echo lunabsd-setup; fi ;;
 version) # version -t A B
 	if [ "$3" = "$4" ]; then echo "="
 	elif [ "$(printf '%s\n%s\n' "$3" "$4" | sort -V | head -1)" = "$3" ]; then echo "<"
 	else echo ">"; fi ;;
 install)
+	if [ "$3" = lunabsd-hello ]; then
+		[ -e "$T/hello-fails" ] && exit 1
+		touch "$T/db/lunabsd-hello" "$T/db/lunabsd-helper"; exit 0
+	fi
 	[ -e "$R/usr/local/share/freebsd-setup" ] && echo yes > "$T/tree-there-at-install" || echo no > "$T/tree-there-at-install"
 	mkdir -p "$R/usr/local/share/freebsd-setup/branding" "$R/usr/local/sbin"
 	touch "$T/db/lunabsd-branding"
@@ -53,7 +59,7 @@ export T R PATH="$T/bin:$PATH" LUNAPKG_ROOT="$R"
 
 # a tree as installations have it: a plain copy, with the live image's installer/
 fresh() {
-	rm -rf "$R" "$T/db" "$T/calls" "$T/offers" "$T/install-fails" "$T/tree-there-at-install" "$T/pkgver" \
+	rm -rf "$R" "$T/db" "$T/calls" "$T/offers" "$T/offers-hello" "$T/hello-fails" "$T/install-fails" "$T/tree-there-at-install" "$T/pkgver" \
 		"$T/abi" "$T/fetch-fails" "$T/tree-there-at-fetch"
 	mkdir -p "$R$SHARE/files/pkg" "$R$SHARE/installer" "$R/usr/local/sbin" "$T/db"
 	cp "$HERE/distro.conf" "$R$SHARE/"
@@ -170,6 +176,21 @@ check "hold: LunaBSD's packages are locked (one locked already is left as it is)
 lunapkg_release
 check "release: unlocked again, the note gone, the user's own lock kept" "lunabsd-caelestia no" "$(cd "$T/db" && ls *.locked | sed 's/.locked//') $([ -e "$R/var/db/lunabsd-pkg-held" ] && echo yes || echo no)"
 fresh; lunapkg_hold; check "hold: nothing installed, nothing to do" no "$([ -e "$R/var/db/lunabsd-pkg-held" ] && echo yes || echo no)"
+
+# LunaBSD Hello, from the repository (stages/finish.sh, desktops only)
+fresh; lunapkg_configure "$R$SHARE"; touch "$T/offers" "$T/offers-hello"
+lunapkg_apps "$T/log"; check "apps: Hello installed (the helper with it), from any repository (Qt is FreeBSD's)" \
+	"0 yes pkg install -y lunabsd-hello" "$? $([ -e "$T/db/lunabsd-helper" ] && echo yes) $(grep 'pkg install' "$T/calls")"
+: > "$T/calls"
+lunapkg_apps "$T/log"; check "apps: installed already, nothing to do" "0 0" "$? $(grep -c 'pkg install' "$T/calls")"
+fresh; lunapkg_configure "$R$SHARE"; touch "$T/offers"
+lunapkg_apps "$T/log"; check "apps: the repository has no Hello yet: says 2, installs nothing" "2 0" "$? $(grep -c 'pkg install' "$T/calls")"
+fresh; lunapkg_configure "$R$SHARE"; touch "$T/offers-hello"
+lunapkg_apps "$T/log"; check "apps: the repository is not usable (no lunabsd-setup offered): 1" "1 0" "$? $(grep -c 'pkg install' "$T/calls")"
+fresh; touch "$T/offers" "$T/offers-hello"
+lunapkg_apps "$T/log"; check "apps: no LunaBSD.conf (switched off): 1, nothing installed" "1 0" "$? $(grep -c 'pkg install' "$T/calls" 2>/dev/null)"
+fresh; lunapkg_configure "$R$SHARE"; touch "$T/offers" "$T/offers-hello" "$T/hello-fails"
+lunapkg_apps "$T/log"; check "apps: pkg install fails: 1" 1 $?
 
 printf '%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
