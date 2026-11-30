@@ -34,6 +34,16 @@ ok "polkit knows every verb's action" "autoremove clean install remove service u
 	"$(pkaction 2> /dev/null | sed -n 's/^org\.lunabsd\.helper\.//p' | sort | tr '\n' ' ' | sed 's/ $//')"
 pkg info -e figlet && pkg delete -y figlet > /dev/null 2>&1
 
+# what pkg writes to an event pipe, byte for byte (the helper relays it)
+rm -f /tmp/ev.fifo /tmp/ev.raw; mkfifo /tmp/ev.fifo
+(cat /tmp/ev.fifo > /tmp/ev.raw) &
+_cat=$!
+env EVENT_PIPE=/tmp/ev.fifo ASSUME_ALWAYS_YES=yes pkg install -y figlet > /dev/null 2>&1
+wait "$_cat"
+info "pkg's event pipe: $(wc -c < /tmp/ev.raw | tr -d ' ') bytes, $(wc -l < /tmp/ev.raw | tr -d ' ') newlines; the start:"
+od -c /tmp/ev.raw | head -8 | sed 's/^/info:   /'
+pkg delete -y figlet > /dev/null 2>&1
+
 out=$(P install figlet); rc=$?
 ok "install through pkexec" "0 done 0" "$rc $(echo "$out" | tail -1)"
 ok "... figlet is installed" 0 "$(pkg info -e figlet; echo $?)"
