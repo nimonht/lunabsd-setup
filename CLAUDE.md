@@ -244,7 +244,9 @@ fetch -qo- https://raw.githubusercontent.com/nimonht/lunabsd-setup/BRANCH/bootst
   the lock (asked three times: a check holds it for a moment) or that process
   alive: lockf can die (SIGHUP) before the installation it started.
   Tested on the live system in QEMU: stop, broken pipe, kill -9,
-  a finished install left alone.
+  a finished install left alone, an unmarked pool kept, and `shutdown -p now`
+  during the desktop stage (after the restart: the table as before, no
+  `EFI/freebsd`, no FreeBSD firmware entry).
 - FreeBSD's `py312-qt6-pyqt` 6.11.0 with Qt 6.11.2+ loses every
   `pyqtSlot(result=...)` value (QML gets undefined; another project/another project
   PR #202): the graphical installer must not use slot return values. pip's
