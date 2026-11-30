@@ -281,6 +281,10 @@ fetch -qo- https://raw.githubusercontent.com/nimonht/lunabsd-setup/BRANCH/bootst
   them). The switch happens only when finish is the run's last stage.
   tar's `--exclude` is not anchored (bsdtar drops `files/caelestia` for
   `--exclude ./caelestia`): pick paths with `find -path ... -prune`.
+  Tested: tests/lunapkg-test.sh; the switch for real on the live ISO, and
+  inside a full installation in QEMU (finish stage in the chroot: three
+  packages, `pkg check` clean, no FILE.pkgsave); the version gate keeping a
+  newer ISO tree in QEMU.
   The commands the stages copy
   (`sysup`, `snap`, ... in /usr/local/{s,}bin) are still copies: a package
   update reaches them only when their stage runs again.
