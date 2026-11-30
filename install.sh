@@ -641,7 +641,7 @@ install_cleanup() {
 		[ -n "$_cp" ] || continue
 		case "$_ck" in
 		unfinished|empty) ;;
-		*) printf 'kept\t%s\t%s\n' "$_cp" "it cannot be checked (encrypted or damaged)"; continue ;;
+		*) printf 'kept\t%s\t%s\n' "$_cp" "there is no way to tell whether its installation finished (it is encrypted, damaged, or from an older installer)"; continue ;;
 		esac
 		# still the partition that was checked?
 		_now=$(part_list "$1" | awk -F'\t' -v p="$_cp" '$1 == p { print $5 "|" $3; exit }')
