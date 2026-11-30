@@ -21,7 +21,20 @@ bectl create "$BE"
 echo "==> boot environment $BE created"
 
 echo "==> pkg upgrade"
-pkg update
+# pkg update fails as a whole when one repository cannot be reached; the
+# upgrade goes on with the catalogues it has
+pkg update || echo "==> a package catalogue could not be updated (above): upgrading from the others"
+# LunaBSD's own packages: a system set up before they existed switches its
+# copy of /usr/local/share/freebsd-setup over to them (lib/lunapkg.sh)
+_share=/usr/local/share/freebsd-setup
+if [ -f "$_share/lib/lunapkg.sh" ] && ! pkg info -e lunabsd-setup 2> /dev/null; then
+	. "$_share/lib/lunapkg.sh"
+	if [ -f "$LUNAPKG_CONF" ] && lunapkg_switch "$_share" /var/log/freebsd-setup.log; then
+		echo "==> $_share now comes from LunaBSD's packages (lunabsd-setup)"
+	elif [ -f "$LUNAPKG_CONF" ]; then
+		echo "==> LunaBSD's packages could not be installed yet (details: /var/log/freebsd-setup.log); the next sysup tries again"
+	fi
+fi
 pkg upgrade
 
 if [ "$BASE" = yes ]; then

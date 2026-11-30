@@ -19,12 +19,30 @@ fi
 # any more; removed now, before long-lived snapshots keep them for months.
 env ASSUME_ALWAYS_YES=yes pkg clean -a -y >> "$LOG" 2>&1 || true
 
-# Make "freebsd-setup" available as a command for later changes.
-if [ "$REPO_DIR" != "$FBS_SHARE" ]; then
-	mkdir -p "$FBS_SHARE"
-	(cd "$REPO_DIR" && tar -cf - --exclude .git .) | tar -xf - -C "$FBS_SHARE"
+# Make "freebsd-setup" available as a command for later changes: the tree in
+# $FBS_SHARE. Once LunaBSD's packages own it (lib/lunapkg.sh), pkg upgrade
+# keeps it up to date, and a run from elsewhere (bootstrap.sh, a branch)
+# leaves it alone. Until then it is a plain copy, which becomes the packages'
+# here, or later in sysup, when LunaBSD's package repository can be reached.
+. "$REPO_DIR/lib/lunapkg.sh"
+if pkg info -e lunabsd-setup 2> /dev/null; then
+	[ "$REPO_DIR" = "$FBS_SHARE" ] ||
+		say "$FBS_SHARE comes from the lunabsd-setup package (pkg upgrade updates it): not replaced by this run's copy"
+else
+	if [ "$REPO_DIR" != "$FBS_SHARE" ]; then
+		mkdir -p "$FBS_SHARE"
+		(cd "$REPO_DIR" && tar -cf - --exclude .git .) | tar -xf - -C "$FBS_SHARE"
+	fi
+	ln -sf "$FBS_SHARE/setup.sh" /usr/local/sbin/freebsd-setup
 fi
-ln -sf "$FBS_SHARE/setup.sh" /usr/local/sbin/freebsd-setup
+if lunapkg_configure "$REPO_DIR"; then
+	if pkg info -e lunabsd-setup 2> /dev/null; then :
+	elif lunapkg_switch "$FBS_SHARE" "$LOG"; then
+		say "LunaBSD's own packages are installed: pkg upgrade (sysup) keeps $FBS_SHARE up to date"
+	else
+		say "LunaBSD's package repository could not be used now (details: $LOG); sysup tries again"
+	fi
+fi
 
 printf '\n\033[1;32mSetup finished.\033[0m Log: %s\n' "$LOG"
 if [ -n "${WARNINGS:-}" ]; then

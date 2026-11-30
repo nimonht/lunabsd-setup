@@ -119,6 +119,7 @@ sh tests/wifi-country-test.sh   # Wi-Fi country: from access points' Country IE,
 sh tests/wifi-menu-test.sh      # text installer's Wi-Fi menu on LunaBSD media (luna-wifi), scripted answers
 sh tests/redact-test.sh         # reports hide MAC addresses, serials, Wi-Fi names, passwords (lib/redact.sh)
 sh tests/install-state-test.sh  # install.sh: status file, --status, the lock, leftovers of unfinished installs (stand-in disk tools)
+sh tests/lunapkg-test.sh        # LunaBSD.conf and the key, the switch of the tree to LunaBSD's packages (stand-in pkg)
 python3 tests/secureboot-test.py # PE .sbat, signature lists, MOK request, authenticated variables (vs efitools, sbsigntool)
 sh tests/secureboot-sh-test.sh  # lib/secureboot.sh against a pretend firmware (keys, chain, MOK request, Setup Mode)
 shellcheck -s sh -S warning -e SC1090,SC1091,SC2034,SC2154,SC3043 \
@@ -255,6 +256,19 @@ fetch -qo- https://raw.githubusercontent.com/nimonht/lunabsd-setup/BRANCH/bootst
 - The installed copy of this repo lives in `/usr/local/share/freebsd-setup`;
   `freebsd-setup` is a symlink to its `setup.sh`. Saved answers:
   `/usr/local/etc/freebsd-setup.conf`. Log: `/var/log/freebsd-setup.log`.
+- **LunaBSD's own packages** (nimonht/lunabsd-pkg, https://nimonht.github.io/lunabsd-pkg/:
+  `lunabsd-setup`, which brings `lunabsd-branding` and `lunabsd-caelestia`):
+  `lib/lunapkg.sh` writes `LunaBSD.conf` (marker; the branch follows
+  FreeBSD.conf's) and `files/pkg/lunabsd.pub`, and switches the plain copy of
+  the tree to the packages, in the finish stage and in `sysup` (systems set up
+  before). Never during the stages: base.sh's `pkg update` would die when that
+  repository is down. Measured with pkg 2.9.0: an unreachable repository makes
+  `pkg update` exit 1 (install/upgrade go on); a bad signature drops the
+  repository but `pkg update` exits 0 (check what it offers, `pkg rquery -r
+  LunaBSD`); a file installed over one no package had is kept as FILE.pkgsave
+  (so the copy is moved aside first). The commands the stages copy
+  (`sysup`, `snap`, ... in /usr/local/{s,}bin) are still copies: a package
+  update reaches them only when their stage runs again.
 - **Never change another system's boot files unless it is known to be safe.**
   Limine can enroll a checksum of `limine.conf` into its binary (Linux does
   by default); any change then stops Limine from starting. `limine_locked`

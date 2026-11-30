@@ -43,6 +43,9 @@ jobs:
       - name: Installation state, lock and leftovers (install.sh, stand-in disk tools)
         run: sh tests/install-state-test.sh
 
+      - name: LunaBSD's package repository on a system (lib/lunapkg.sh, stand-in pkg)
+        run: sh tests/lunapkg-test.sh
+
       - name: Reports hide personal data
         run: sh tests/redact-test.sh
 
