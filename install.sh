@@ -105,7 +105,13 @@ lock_held() {
 	return 0
 }
 # proc_alive PID   (kill -0 also answers for processes of other users: root here)
-proc_alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
+# A zombie has ended (kill -0 still answers for it until its parent collects
+# it; a parent that is busy elsewhere, such as dash in $(...), can take long).
+proc_alive() {
+	[ -n "$1" ] && kill -0 "$1" 2>/dev/null || return 1
+	case "$(ps -o stat= -p "$1" 2>/dev/null)" in Z*) return 1 ;; esac
+	return 0
+}
 # install_pid   the installation that runs, as its status file names it: the
 # state says running or stopping, and that process is alive and is this
 # script (a number from an old status may belong to another program by now).
