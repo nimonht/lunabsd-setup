@@ -266,7 +266,12 @@ fetch -qo- https://raw.githubusercontent.com/nimonht/lunabsd-setup/BRANCH/bootst
   `pkg update` exit 1 (install/upgrade go on); a bad signature drops the
   repository but `pkg update` exits 0 (check what it offers, `pkg rquery -r
   LunaBSD`); a file installed over one no package had is kept as FILE.pkgsave
-  (so the copy is moved aside first). The commands the stages copy
+  (so the copy is moved aside first). A copy newer than the package
+  (`TREE_VERSION`, written by `tools/compose.sh` as lunabsd-pkg numbers
+  versions: `DISTRO_VERSION.COMMITS COMMIT`) is never swapped for it.
+  `sysup` re-runs `lunapkg_configure` every time, so a new key reaches
+  systems: a key in `files/pkg/retired/` may be replaced, nobody else's.
+  The commands the stages copy
   (`sysup`, `snap`, ... in /usr/local/{s,}bin) are still copies: a package
   update reaches them only when their stage runs again.
 - **Never change another system's boot files unless it is known to be safe.**

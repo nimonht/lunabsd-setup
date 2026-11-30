@@ -24,7 +24,12 @@ echo "pkg $*" >> "$T/calls"
 case "$1" in
 info) [ -e "$T/db/$3" ] ;;
 update) exit "$(cat "$T/update-rc" 2>/dev/null || echo 0)" ;;
-rquery) [ -e "$T/offers" ] && echo lunabsd-setup; exit 0 ;;
+rquery) [ -e "$T/offers" ] || exit 0
+	if [ "$4" = "%v" ]; then cat "$T/pkgver" 2>/dev/null || echo 0.1.95; else echo lunabsd-setup; fi ;;
+version) # version -t A B
+	if [ "$3" = "$4" ]; then echo "="
+	elif [ "$(printf '%s\n%s\n' "$3" "$4" | sort -V | head -1)" = "$3" ]; then echo "<"
+	else echo ">"; fi ;;
 install)
 	[ -e "$R/usr/local/share/freebsd-setup" ] && echo yes > "$T/tree-there-at-install" || echo no > "$T/tree-there-at-install"
 	mkdir -p "$R/usr/local/share/freebsd-setup/branding" "$R/usr/local/sbin"
@@ -43,7 +48,7 @@ export T R PATH="$T/bin:$PATH" LUNAPKG_ROOT="$R"
 
 # a tree as installations have it: a plain copy, with the live image's installer/
 fresh() {
-	rm -rf "$R" "$T/db" "$T/calls" "$T/offers" "$T/install-fails" "$T/tree-there-at-install"
+	rm -rf "$R" "$T/db" "$T/calls" "$T/offers" "$T/install-fails" "$T/tree-there-at-install" "$T/pkgver"
 	mkdir -p "$R$SHARE/files/pkg" "$R$SHARE/installer" "$R/usr/local/sbin" "$T/db"
 	cp "$HERE/distro.conf" "$R$SHARE/"
 	cp "$HERE/files/pkg/lunabsd.pub" "$R$SHARE/files/pkg/"
@@ -99,6 +104,23 @@ check "... and what it installed is removed" "" "$(ls "$T/db")"
 fresh; lunapkg_configure "$R$SHARE"; touch "$T/offers" "$T/install-fails" "$T/db/lunabsd-branding"
 lunapkg_switch "$R$SHARE" "$T/log"
 check "a package that was there before the attempt stays" lunabsd-branding "$(ls "$T/db")"
+
+# the version gate: never swap a copy for an older package
+fresh; lunapkg_configure "$R$SHARE"; touch "$T/offers"; echo 0.1.95 > "$T/pkgver"
+echo "0.1.120 abc" > "$R$SHARE/TREE_VERSION"
+lunapkg_switch "$R$SHARE" "$T/log"; check "a copy newer than the package (0.1.120 > 0.1.95): kept, says 2" 2 $?
+check "... untouched, and pkg install not tried" "copy 0" "$(cat "$R$SHARE/setup.sh") $(grep -c 'pkg install' "$T/calls")"
+for _tv in 0.1.95 0.1.9 ""; do
+	fresh; lunapkg_configure "$R$SHARE"; touch "$T/offers"; echo 0.1.95 > "$T/pkgver"
+	[ -z "$_tv" ] || echo "$_tv abc" > "$R$SHARE/TREE_VERSION"
+	lunapkg_switch "$R$SHARE" "$T/log"; check "a copy at ${_tv:-no TREE_VERSION} against package 0.1.95: switched" "0 packaged" "$? $(cat "$R$SHARE/setup.sh")"
+done
+
+# a new key reaches systems: a retired LunaBSD key is replaced, nobody else's
+fresh; mkdir -p "$R$SHARE/files/pkg/retired" "$(dirname "$key")"
+echo "LunaBSD's old key" > "$R$SHARE/files/pkg/retired/lunabsd-2026.pub"
+echo "LunaBSD's old key" > "$key"
+lunapkg_configure "$R$SHARE"; check "the key was a retired LunaBSD one: replaced by the current one" "0 same" "$? $(cmp -s "$key" "$HERE/files/pkg/lunabsd.pub" && echo same || echo different)"
 
 printf '%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

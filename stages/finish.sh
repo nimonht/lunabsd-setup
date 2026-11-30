@@ -35,13 +35,14 @@ else
 	fi
 	ln -sf "$FBS_SHARE/setup.sh" /usr/local/sbin/freebsd-setup
 fi
-if lunapkg_configure "$REPO_DIR"; then
-	if pkg info -e lunabsd-setup 2> /dev/null; then :
-	elif lunapkg_switch "$FBS_SHARE" "$LOG"; then
-		say "LunaBSD's own packages are installed: pkg upgrade (sysup) keeps $FBS_SHARE up to date"
-	else
-		say "LunaBSD's package repository could not be used now (details: $LOG); sysup tries again"
-	fi
+if lunapkg_configure "$REPO_DIR" && ! pkg info -e lunabsd-setup 2> /dev/null; then
+	_lrc=0
+	lunapkg_switch "$FBS_SHARE" "$LOG" || _lrc=$?
+	case $_lrc in
+	0) say "LunaBSD's own packages are installed: pkg upgrade (sysup) keeps $FBS_SHARE up to date" ;;
+	2) say "this copy of $FBS_SHARE is newer than LunaBSD's packages: kept (sysup switches once they catch up)" ;;
+	*) say "LunaBSD's package repository could not be used now (details: $LOG); sysup tries again" ;;
+	esac
 fi
 
 printf '\n\033[1;32mSetup finished.\033[0m Log: %s\n' "$LOG"

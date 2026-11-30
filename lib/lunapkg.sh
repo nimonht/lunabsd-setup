@@ -20,7 +20,10 @@ LUNAPKG_CMD=${LUNAPKG_ROOT:-}/usr/local/sbin/freebsd-setup
 
 # lunapkg_configure TREE   the key and LunaBSD.conf, from TREE (files/pkg/,
 # distro.conf's DISTRO_PKG_URL). The package branch follows FreeBSD.conf's
-# (stages/base.sh). Someone else's LunaBSD.conf or key is kept (return 1).
+# (stages/base.sh). Runs at every sysup, so that a new key reaches systems:
+# the key there is replaced when it is LunaBSD's current one or a retired one
+# (files/pkg/retired/*.pub); someone else's key or LunaBSD.conf is kept
+# (return 1).
 lunapkg_configure() {
 	_lt=$1
 	_lurl=$(sed -n 's/^DISTRO_PKG_URL="\([^"]*\)".*/\1/p' "$_lt/distro.conf")
@@ -28,8 +31,14 @@ lunapkg_configure() {
 	_lbr=quarterly
 	grep -qs '/latest"' "$LUNAPKG_FREEBSD_CONF" && _lbr=latest
 	if [ -e "$LUNAPKG_KEY" ] && ! cmp -s "$LUNAPKG_KEY" "$_lt/files/pkg/lunabsd.pub"; then
-		echo "kept the key that is already in $LUNAPKG_KEY"
-		return 1
+		_lours=no
+		for _lk in "$_lt"/files/pkg/retired/*.pub; do
+			[ -f "$_lk" ] && cmp -s "$LUNAPKG_KEY" "$_lk" && _lours=yes
+		done
+		if [ "$_lours" = no ]; then
+			echo "kept the key that is already in $LUNAPKG_KEY"
+			return 1
+		fi
 	fi
 	if [ -e "$LUNAPKG_CONF" ] && ! grep -q 'Written by FreeBSD-setup' "$LUNAPKG_CONF"; then
 		echo "kept your own $LUNAPKG_CONF"
@@ -64,10 +73,19 @@ lunapkg_ready() {
 # environment taken before still has it); if the packages cannot be
 # installed, it comes back as it was. Nothing to do when lunabsd-setup is
 # installed already (return 0) or the repository is not ready (return 1).
+# A copy newer than the package (TREE_VERSION, written by tools/compose.sh:
+# an image built from a branch or before the package was published) is kept
+# as it is (return 2); a later sysup switches once the package has caught up.
 lunapkg_switch() {
 	_lt=$1 _ll=${2:-/dev/null}
 	pkg info -e lunabsd-setup 2> /dev/null && return 0
 	[ -f "$LUNAPKG_CONF" ] && lunapkg_ready || return 1
+	_ltv=$(awk 'NR == 1 { print $1 }' "$_lt/TREE_VERSION" 2> /dev/null)
+	_lpv=$(pkg rquery -r LunaBSD '%v' lunabsd-setup 2> /dev/null)
+	if [ -n "$_ltv" ] && [ -n "$_lpv" ] && [ "$(pkg version -t "$_lpv" "$_ltv")" = "<" ]; then
+		echo "lunapkg: this copy ($_ltv) is newer than the lunabsd-setup package ($_lpv): kept" >> "$_ll"
+		return 2
+	fi
 	_lold="$_lt.before-pkg.$$"
 	rm -rf "$_lold"
 	mv "$_lt" "$_lold" || return 1

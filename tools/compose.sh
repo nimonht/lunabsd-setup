@@ -68,6 +68,16 @@ case "${1:-}" in
 *) DEST=$1; copy_tree "$CORE" "$DEST" ;;
 esac
 
+# TREE_VERSION: which lunabsd-setup this tree is, numbered as lunabsd-pkg
+# numbers the lunabsd-setup package (DISTRO_VERSION.COMMITS COMMIT), so that
+# lib/lunapkg.sh never swaps a tree for an older package. Only from a git
+# checkout (a GitHub archive has no history), never into the checkout itself.
+if [ "$DEST" != "$CORE" ] && command -v git > /dev/null 2>&1 &&
+	_commits=$(git -C "$CORE" rev-list --count HEAD 2> /dev/null); then
+	_dv=$(sed -n 's/^DISTRO_VERSION="\([^"]*\)".*/\1/p' "$CORE/distro.conf")
+	printf '%s.%s %s\n' "$_dv" "$_commits" "$(git -C "$CORE" rev-parse HEAD)" > "$DEST/TREE_VERSION"
+fi
+
 grep -v '^#' "$CORE/components.conf" | while read -r place repository ref sum; do
 	[ -n "$place" ] || continue
 	case " ${COMPONENTS:-$place} " in *" $place "*) ;; *) continue ;; esac

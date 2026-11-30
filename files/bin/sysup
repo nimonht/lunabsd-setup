@@ -20,19 +20,34 @@ BE="pre-upgrade-$(date +%Y%m%d-%H%M)"
 bectl create "$BE"
 echo "==> boot environment $BE created"
 
+# LunaBSD's own packages (lib/lunapkg.sh): its key and LunaBSD.conf are
+# brought up to date first (a new key, the package branch; only files of ours)
+_share=/usr/local/share/freebsd-setup
+_luna=no
+if [ -f "$_share/lib/lunapkg.sh" ]; then
+	. "$_share/lib/lunapkg.sh"
+	lunapkg_configure "$_share" > /dev/null || true
+	[ -f "$LUNAPKG_CONF" ] && ! grep -Eq 'enabled:[[:space:]]*(no|false)' "$LUNAPKG_CONF" && _luna=yes
+fi
+
 echo "==> pkg upgrade"
 # pkg update fails as a whole when one repository cannot be reached; the
 # upgrade goes on with the catalogues it has
 pkg update || echo "==> a package catalogue could not be updated (above): upgrading from the others"
-# LunaBSD's own packages: a system set up before they existed switches its
-# copy of /usr/local/share/freebsd-setup over to them (lib/lunapkg.sh)
-_share=/usr/local/share/freebsd-setup
-if [ -f "$_share/lib/lunapkg.sh" ] && ! pkg info -e lunabsd-setup 2> /dev/null; then
-	. "$_share/lib/lunapkg.sh"
-	if [ -f "$LUNAPKG_CONF" ] && lunapkg_switch "$_share" /var/log/freebsd-setup.log; then
-		echo "==> $_share now comes from LunaBSD's packages (lunabsd-setup)"
-	elif [ -f "$LUNAPKG_CONF" ]; then
-		echo "==> LunaBSD's packages could not be installed yet (details: /var/log/freebsd-setup.log); the next sysup tries again"
+if [ "$_luna" = yes ]; then
+	# (pkg drops a catalogue whose signature does not match and says nothing
+	# in its exit status: what LunaBSD's repository offers shows it)
+	if ! lunapkg_ready; then
+		echo "==> LunaBSD's package repository could not be used (no network, or it is not signed with $LUNAPKG_KEY): LunaBSD's own packages are not updated this time"
+	elif ! pkg info -e lunabsd-setup 2> /dev/null; then
+		# a system set up before the packages existed switches its copy over
+		_lrc=0
+		lunapkg_switch "$_share" /var/log/freebsd-setup.log || _lrc=$?
+		case $_lrc in
+		0) echo "==> $_share now comes from LunaBSD's packages (lunabsd-setup)" ;;
+		2) echo "==> this copy of $_share is newer than LunaBSD's packages: kept for now" ;;
+		*) echo "==> LunaBSD's packages could not be installed yet (details: /var/log/freebsd-setup.log); the next sysup tries again" ;;
+		esac
 	fi
 fi
 pkg upgrade
