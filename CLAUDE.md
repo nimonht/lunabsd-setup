@@ -120,10 +120,11 @@ sh tests/wifi-menu-test.sh      # text installer's Wi-Fi menu on LunaBSD media (
 sh tests/redact-test.sh         # reports hide MAC addresses, serials, Wi-Fi names, passwords (lib/redact.sh)
 sh tests/install-state-test.sh  # install.sh: status file, --status, the lock, leftovers of unfinished installs (stand-in disk tools)
 sh tests/lunapkg-test.sh        # LunaBSD.conf and the key, the switch of the tree to LunaBSD's packages (stand-in pkg)
+sh tests/helper-test.sh         # lunabsd-helper (the apps' root half): fixed verbs, checked names, protected packages (stand-ins)
 python3 tests/secureboot-test.py # PE .sbat, signature lists, MOK request, authenticated variables (vs efitools, sbsigntool)
 sh tests/secureboot-sh-test.sh  # lib/secureboot.sh against a pretend firmware (keys, chain, MOK request, Setup Mode)
 shellcheck -s sh -S warning -e SC1090,SC1091,SC2034,SC2154,SC3043 \
-  setup.sh install.sh bootstrap.sh lib/*.sh stages/*.sh files/bin/* files/rc.d/* \
+  setup.sh install.sh bootstrap.sh lib/*.sh stages/*.sh files/bin/* files/rc.d/* files/helper/lunabsd-helper \
   tests/*.sh tests/vm/*.sh tools/*.sh files/shell/fbs-terminal-greeting
 shellcheck -s bash -S warning files/shell/bash.bashrc
 sh tests/vm/run-iso-test.sh FreeBSD-15.1-RELEASE-amd64-disc1.iso tests/install-erase-kde.conf
@@ -269,8 +270,17 @@ fetch -qo- https://raw.githubusercontent.com/nimonht/lunabsd-setup/BRANCH/bootst
   (so the copy is moved aside first). A copy newer than the package
   (`TREE_VERSION`, written by `tools/compose.sh` as lunabsd-pkg numbers
   versions: `DISTRO_VERSION.COMMITS COMMIT`) is never swapped for it.
-  `sysup` re-runs `lunapkg_configure` every time, so a new key reaches
-  systems: a key in `files/pkg/retired/` may be replaced, nobody else's.
+  Nor is a copy pinned by hand (`TREE_PINNED`: bootstrap.sh with another
+  `FBS_REF`/`FBS_REPO`). A shallow clone writes no `TREE_VERSION` (it would
+  count 1). `sysup` re-runs `lunapkg_configure` every time, so a new key
+  reaches systems: a key in `files/pkg/retired/` may be replaced, nobody
+  else's. LunaBSD.conf is written only for an ABI in `DISTRO_PKG_ABIS`
+  (elsewhere pkg update would fail every time). base.sh: only FreeBSD's
+  repository must answer `pkg update`, and `lunapkg_hold` keeps lunabsd-*
+  out of its `pkg upgrade` (setup.sh runs from that tree; sysup upgrades
+  them). The switch happens only when finish is the run's last stage.
+  tar's `--exclude` is not anchored (bsdtar drops `files/caelestia` for
+  `--exclude ./caelestia`): pick paths with `find -path ... -prune`.
   The commands the stages copy
   (`sysup`, `snap`, ... in /usr/local/{s,}bin) are still copies: a package
   update reaches them only when their stage runs again.

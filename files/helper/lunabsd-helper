@@ -1,0 +1,174 @@
+#!/bin/sh
+#
+# lunabsd-helper - the root half of LunaBSD's apps (LunaBSD Hello, the
+# package installer). The apps run as the user; for each action they run
+#   pkexec /usr/local/libexec/lunabsd-helper VERB ARGS...
+# and polkit allows each verb on its own (org.lunabsd.helper.VERB in
+# org.lunabsd.helper.policy: exec.path + exec.argv1), so allowing one
+# allows nothing else. Fixed verbs, checked arguments, no eval, no shell
+# strings built from arguments.
+#
+#   install NAME...       install packages (each one must be in a repository)
+#   remove NAME...        remove installed packages; refused when pkg would
+#                         take other packages along (plan-remove lists them;
+#                         name them all to go ahead) or a protected one
+#   plan-remove NAME...   (as any user, without pkexec) what remove would
+#                         take: one package a line, "protected NAME" for
+#                         those that cannot go
+#   upgrade               upgrade the packages (sysup -p -y: boot environment first)
+#   autoremove            remove packages nothing needs any more
+#   clean                 empty the package cache
+#   service NAME on|off   one of: pf sshd cupsd avahi_daemon ntpd
+#
+# Output: pkg's progress events (EVENT_PIPE), one JSON object a line,
+# prefixed "event "; the last line is "done CODE". pkg's own messages go to
+# stderr. Every action is logged to syslog (lunabsd-helper).
+set -u
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
+export PATH
+umask 022
+
+SERVICES="pf sshd cupsd avahi_daemon ntpd"
+# Never removed, nor anything whose removal would take one of them along:
+# pkg itself, LunaBSD's own, and what the desktop needs to start.
+PROTECTED="pkg lunabsd-* doas sudo dbus polkit seatd consolekit2 drm-kmod
+xorg xorg-minimal plasma6-plasma plasma6-plasma-desktop plasma6-kwin
+hyprland ly sddm"
+
+die() { printf '%s\n' "lunabsd-helper: $*" >&2; echo "done 2"; exit 2; }
+syslog() { logger -t lunabsd-helper "$* (asked by uid ${PKEXEC_UID:-$(id -u)})" 2> /dev/null || true; }
+
+# a package name as pkg has them; no option, no pattern
+valid_name() {
+	case "$1" in
+	"" | -* | *[!A-Za-z0-9._+-]*) return 1 ;;
+	esac
+	[ "${#1}" -le 100 ]
+}
+# (sh has no local variables: each function here keeps names of its own)
+protected() {
+	for _pp in $PROTECTED; do
+		# shellcheck disable=SC2254 # the list has patterns (lunabsd-*)
+		case "$1" in $_pp) return 0 ;; esac
+	done
+	return 1
+}
+
+# plan NAME...: NAME and everything that depends on it, installed (what
+# pkg delete would take), one a line, sorted
+plan() {
+	_todo="$*" _seen=" "
+	while [ -n "$_todo" ]; do
+		set -- $_todo
+		_todo=""
+		for _pn in "$@"; do
+			case "$_seen" in *" $_pn "*) continue ;; esac
+			_seen="$_seen$_pn "
+			_todo="$_todo $(pkg query '%rn' "$_pn" 2> /dev/null | tr '\n' ' ')"
+		done
+		_todo=$(printf '%s\n' $_todo | sort -u | tr '\n' ' ')
+		_todo=${_todo% }
+	done
+	printf '%s\n' $_seen | sed '/^$/d' | LC_ALL=C sort
+}
+
+# run COMMAND...: with pkg's events relayed to stdout ("event JSON")
+run() {
+	_d=$(mktemp -d /tmp/lunabsd-helper.XXXXXX) || die "no temporary folder"
+	mkfifo -m 600 "$_d/events" || { rm -rf "$_d"; die "no event pipe"; }
+	(while IFS= read -r _line; do printf 'event %s\n' "$_line"; done < "$_d/events") &
+	_reader=$!
+	# hold the pipe open between pkg's runs (sysup runs pkg several times)
+	exec 3> "$_d/events"
+	_rc=0
+	env EVENT_PIPE="$_d/events" ASSUME_ALWAYS_YES=yes "$@" < /dev/null >&2 || _rc=$?
+	exec 3>&-
+	wait "$_reader" 2> /dev/null
+	rm -rf "$_d"
+	return "$_rc"
+}
+
+[ $# -ge 1 ] || die "no verb (see the top of $0)"
+VERB=$1
+shift
+
+# plan-remove is a question, not an action: any user may ask it
+if [ "$VERB" = plan-remove ]; then
+	[ $# -ge 1 ] || die "plan-remove needs package names"
+	for _n in "$@"; do
+		valid_name "$_n" || die "not a package name: $_n"
+		pkg info -e "$_n" 2> /dev/null || die "not installed: $_n"
+	done
+	plan "$@" | while read -r _p; do
+		if protected "$_p"; then echo "protected $_p"; else echo "$_p"; fi
+	done
+	echo "done 0"
+	exit 0
+fi
+
+[ "$(id -u)" -eq 0 ] || die "this needs root (run it through pkexec)"
+
+case "$VERB" in
+install)
+	[ $# -ge 1 ] || die "install needs package names"
+	for _n in "$@"; do
+		valid_name "$_n" || die "not a package name: $_n"
+		[ -n "$(pkg rquery '%n' "$_n" 2> /dev/null)" ] || die "no package called $_n in the repositories"
+	done
+	syslog "install $*"
+	run pkg install -y -- "$@"
+	;;
+remove)
+	[ $# -ge 1 ] || die "remove needs package names"
+	for _n in "$@"; do
+		valid_name "$_n" || die "not a package name: $_n"
+		pkg info -e "$_n" 2> /dev/null || die "not installed: $_n"
+	done
+	_named=" $* "
+	for _p in $(plan "$@"); do
+		protected "$_p" && die "$_p cannot be removed: the system needs it"
+		case "$_named" in *" $_p "*) ;; *) die "removing this also removes $_p: name it too (plan-remove lists all)" ;; esac
+	done
+	syslog "remove $*"
+	run pkg delete -y -- "$@"
+	;;
+upgrade)
+	[ $# -eq 0 ] || die "upgrade takes no arguments"
+	syslog "upgrade"
+	run /usr/local/sbin/sysup -p -y
+	;;
+autoremove)
+	[ $# -eq 0 ] || die "autoremove takes no arguments"
+	syslog "autoremove"
+	run pkg autoremove -y
+	;;
+clean)
+	[ $# -eq 0 ] || die "clean takes no arguments"
+	syslog "clean"
+	run pkg clean -a -y
+	;;
+service)
+	[ $# -eq 2 ] || die "service needs a name and on or off"
+	case " $SERVICES " in *" $1 "*) ;; *) die "not a service this can change: $1" ;; esac
+	case "$2" in
+	on) _v=YES _a=start ;;
+	off) _v=NO _a=stop ;;
+	*) die "service $1: on or off, not $2" ;;
+	esac
+	syslog "service $1 $2"
+	_rc=0
+	sysrc "${1}_enable=$_v" >&2 || _rc=$?
+	if [ "$_rc" -eq 0 ]; then
+		if [ "$_a" = start ]; then service "$1" status > /dev/null 2>&1 || service "$1" start >&2 || _rc=$?
+		else service "$1" status > /dev/null 2>&1 && { service "$1" stop >&2 || _rc=$?; }; fi
+	fi
+	echo "done $_rc"
+	exit "$_rc"
+	;;
+*)
+	die "unknown verb: $VERB"
+	;;
+esac
+_rc=$?
+echo "done $_rc"
+exit "$_rc"

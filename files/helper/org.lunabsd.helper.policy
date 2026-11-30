@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Written by FreeBSD-setup. LunaBSD's root helper: one action per verb
+     (pkexec picks it by the helper's path and its first argument), so that
+     allowing one allows nothing else. An administrator is a member of wheel. -->
+<policyconfig>
+  <vendor>LunaBSD</vendor>
+  <vendor_url>https://nimonht.github.io/LunaBSD/</vendor_url>
+  <action id="org.lunabsd.helper.install">
+    <description>Install software</description>
+    <message>Installing software needs an administrator's password.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/libexec/lunabsd-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">install</annotate>
+  </action>
+  <action id="org.lunabsd.helper.remove">
+    <description>Remove software</description>
+    <message>Removing software needs an administrator's password.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/libexec/lunabsd-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">remove</annotate>
+  </action>
+  <action id="org.lunabsd.helper.upgrade">
+    <description>Update the system</description>
+    <message>Updating the system needs an administrator's password.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/libexec/lunabsd-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">upgrade</annotate>
+  </action>
+  <action id="org.lunabsd.helper.autoremove">
+    <description>Remove software nothing needs any more</description>
+    <message>Removing software needs an administrator's password.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/libexec/lunabsd-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">autoremove</annotate>
+  </action>
+  <action id="org.lunabsd.helper.clean">
+    <description>Empty the package cache</description>
+    <message>Emptying the package cache needs an administrator's password.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/libexec/lunabsd-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">clean</annotate>
+  </action>
+  <action id="org.lunabsd.helper.service">
+    <description>Switch a system service on or off</description>
+    <message>Changing a system service needs an administrator's password.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/libexec/lunabsd-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">service</annotate>
+  </action>
+</policyconfig>

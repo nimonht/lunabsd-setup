@@ -14,7 +14,7 @@ jobs:
         run: |
           shellcheck --version
           shellcheck -s sh -S warning -e SC1090,SC1091,SC2034,SC2154,SC3043 \
-            setup.sh install.sh bootstrap.sh lib/*.sh stages/*.sh files/bin/* files/rc.d/* \
+            setup.sh install.sh bootstrap.sh lib/*.sh stages/*.sh files/bin/* files/rc.d/* files/helper/lunabsd-helper \
             tests/*.sh tests/vm/*.sh tools/*.sh files/shell/fbs-terminal-greeting
           shellcheck -s bash -S warning files/shell/bash.bashrc
 
@@ -45,6 +45,9 @@ jobs:
 
       - name: LunaBSD's package repository on a system (lib/lunapkg.sh, stand-in pkg)
         run: sh tests/lunapkg-test.sh
+
+      - name: lunabsd-helper (stand-in pkg, sysrc, service)
+        run: sh tests/helper-test.sh
 
       - name: Reports hide personal data
         run: sh tests/redact-test.sh
@@ -102,3 +105,18 @@ jobs:
 
       - name: Graphical installer logic (lunabsd-installer) against this install.sh
         run: LUNABSD_TREE=$PWD python3 lunabsd-installer/tests/installer-test.py
+
+  helper-freebsd:
+    # lunabsd-helper with the real pkexec, polkit and pkg (FreeBSD 15.1 VM)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: lunabsd-helper on FreeBSD 15.1
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "15.1"
+          usesh: true
+          prepare: |
+            env ASSUME_ALWAYS_YES=yes pkg bootstrap -f > /dev/null
+            pkg install -y polkit dbus
+          run: sh tests/helper-freebsd-test.sh
