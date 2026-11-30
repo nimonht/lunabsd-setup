@@ -31,11 +31,17 @@ if pkg info -e lunabsd-setup 2> /dev/null; then
 else
 	if [ "$REPO_DIR" != "$FBS_SHARE" ]; then
 		mkdir -p "$FBS_SHARE"
+		# (what describes the copy comes with it; an older one must not stay)
+		rm -f "$FBS_SHARE/TREE_VERSION" "$FBS_SHARE/TREE_PINNED"
 		(cd "$REPO_DIR" && tar -cf - --exclude .git .) | tar -xf - -C "$FBS_SHARE"
 	fi
 	ln -sf "$FBS_SHARE/setup.sh" /usr/local/sbin/freebsd-setup
 fi
-if lunapkg_configure "$REPO_DIR" && ! pkg info -e lunabsd-setup 2> /dev/null; then
+# The switch moves the tree this run comes from: only when finish is its last stage
+_last=""
+for _s in $RUN; do _last=$_s; done
+if lunapkg_configure "$REPO_DIR" && ! pkg info -e lunabsd-setup 2> /dev/null &&
+	[ "$_last" = finish ]; then
 	_lrc=0
 	lunapkg_switch "$FBS_SHARE" "$LOG" || _lrc=$?
 	case $_lrc in

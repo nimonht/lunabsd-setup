@@ -22,12 +22,15 @@ SRC=${LUNABSD_SRC:-$(dirname "$CORE")}
 
 die() { printf 'compose.sh: %s\n' "$*" >&2; exit 1; }
 
-# copy_tree FROM TO: a working tree without version control and work files
+# copy_tree FROM TO: a working tree without version control and work files.
+# (find's -path is anchored at the top; tar's --exclude is not, and bsdtar
+# would also drop a tests/vm or files/out deeper down)
 copy_tree() {
 	mkdir -p "$2"
-	(cd "$1" && tar -cf - --exclude ./.git --exclude ./tests/vm/work --exclude './tests/vm/live-work*' \
-		--exclude './tests/vm/sb-work*' --exclude ./tests/stick-logs --exclude './work' --exclude './out' \
-		--exclude './vm' --exclude '__pycache__' .) | tar -xf - -C "$2"
+	(cd "$1" && find . \( -path ./.git -o -path ./tests/vm/work -o -path './tests/vm/live-work*' \
+		-o -path './tests/vm/sb-work*' -o -path ./tests/stick-logs -o -path ./work -o -path ./out \
+		-o -path ./vm -o -name __pycache__ \) -prune -o \( -type f -o -type l \) -print |
+		tar -cf - -T -) | tar -xf - -C "$2"
 }
 
 download() { # download URL FILE
@@ -72,7 +75,9 @@ esac
 # numbers the lunabsd-setup package (DISTRO_VERSION.COMMITS COMMIT), so that
 # lib/lunapkg.sh never swaps a tree for an older package. Only from a git
 # checkout (a GitHub archive has no history), never into the checkout itself.
+# (a shallow clone counts only what it has: no TREE_VERSION from one)
 if [ "$DEST" != "$CORE" ] && command -v git > /dev/null 2>&1 &&
+	[ "$(git -C "$CORE" rev-parse --is-shallow-repository 2> /dev/null)" = false ] &&
 	_commits=$(git -C "$CORE" rev-list --count HEAD 2> /dev/null); then
 	_dv=$(sed -n 's/^DISTRO_VERSION="\([^"]*\)".*/\1/p' "$CORE/distro.conf")
 	printf '%s.%s %s\n' "$_dv" "$_commits" "$(git -C "$CORE" rev-parse HEAD)" > "$DEST/TREE_VERSION"

@@ -40,6 +40,11 @@ fi
 rm -rf "$DIR" && mkdir -p "$DIR"
 tar -xzf /tmp/freebsd-setup.tar.gz -C "$DIR" --strip-components 1
 rm -f /tmp/freebsd-setup.tar.gz
+# A version chosen by hand stays as it is: lib/lunapkg.sh never swaps it for
+# LunaBSD's packages, which follow main
+if [ "$REPO" != nimonht/lunabsd-setup ] || [ "$REF" != main ]; then
+	echo "$REPO $REF" > "$DIR/TREE_PINNED"
+fi
 echo "==> Downloading the artwork and the Caelestia build"
 # (without them the setup still runs; those two stages say how to add them)
 COMPONENTS="branding caelestia" /bin/sh "$DIR/tools/compose.sh" --in-place ||

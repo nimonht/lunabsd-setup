@@ -8,15 +8,17 @@
 #   sysup            upgrade packages + base system patches
 #   sysup -p         packages only
 #   sysup -k N       keep the N newest pre-upgrade environments (default 5)
+#   sysup -y         ask nothing (lunabsd-helper's upgrade: sysup -p -y)
 set -eu
 [ "$(id -u)" -eq 0 ] || exec doas "$0" "$@"
 
 KEEP=5; BASE=yes
-while getopts pk: o; do
-	case $o in p) BASE=no ;; k) KEEP=$OPTARG ;; *) exit 2 ;; esac
+while getopts pk:y o; do
+	case $o in p) BASE=no ;; k) KEEP=$OPTARG ;; y) export ASSUME_ALWAYS_YES=yes ;; *) exit 2 ;; esac
 done
 
-BE="pre-upgrade-$(date +%Y%m%d-%H%M)"
+# (seconds: two runs in one minute must not ask bectl for the same name)
+BE="pre-upgrade-$(date +%Y%m%d-%H%M%S)"
 bectl create "$BE"
 echo "==> boot environment $BE created"
 
@@ -27,7 +29,9 @@ _luna=no
 if [ -f "$_share/lib/lunapkg.sh" ]; then
 	. "$_share/lib/lunapkg.sh"
 	lunapkg_configure "$_share" > /dev/null || true
-	[ -f "$LUNAPKG_CONF" ] && ! grep -Eq 'enabled:[[:space:]]*(no|false)' "$LUNAPKG_CONF" && _luna=yes
+	if lunapkg_enabled; then _luna=yes; fi
+	# what an interrupted freebsd-setup run kept from upgrading (stages/base.sh)
+	lunapkg_release
 fi
 
 echo "==> pkg upgrade"

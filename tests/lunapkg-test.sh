@@ -22,6 +22,11 @@ cat > "$T/bin/pkg" <<'EOF'
 #!/bin/sh
 echo "pkg $*" >> "$T/calls"
 case "$1" in
+config) cat "$T/abi" 2>/dev/null || echo FreeBSD:15:amd64 ;;
+fetch) [ -e "$T/fetch-fails" ] && exit 1; [ -e "$R/usr/local/share/freebsd-setup" ] && echo yes > "$T/tree-there-at-fetch"; exit 0 ;;
+lock) shift; for _p in "$@"; do case "$_p" in -*) ;; *) touch "$T/db/$_p.locked" ;; esac; done ;;
+unlock) shift; for _p in "$@"; do case "$_p" in -*) ;; *) rm -f "$T/db/$_p.locked" ;; esac; done ;;
+query) [ -e "$T/db/$3.locked" ] && echo 1 || echo 0 ;;
 info) [ -e "$T/db/$3" ] ;;
 update) exit "$(cat "$T/update-rc" 2>/dev/null || echo 0)" ;;
 rquery) [ -e "$T/offers" ] || exit 0
@@ -48,7 +53,8 @@ export T R PATH="$T/bin:$PATH" LUNAPKG_ROOT="$R"
 
 # a tree as installations have it: a plain copy, with the live image's installer/
 fresh() {
-	rm -rf "$R" "$T/db" "$T/calls" "$T/offers" "$T/install-fails" "$T/tree-there-at-install" "$T/pkgver"
+	rm -rf "$R" "$T/db" "$T/calls" "$T/offers" "$T/install-fails" "$T/tree-there-at-install" "$T/pkgver" \
+		"$T/abi" "$T/fetch-fails" "$T/tree-there-at-fetch"
 	mkdir -p "$R$SHARE/files/pkg" "$R$SHARE/installer" "$R/usr/local/sbin" "$T/db"
 	cp "$HERE/distro.conf" "$R$SHARE/"
 	cp "$HERE/files/pkg/lunabsd.pub" "$R$SHARE/files/pkg/"
@@ -121,6 +127,49 @@ fresh; mkdir -p "$R$SHARE/files/pkg/retired" "$(dirname "$key")"
 echo "LunaBSD's old key" > "$R$SHARE/files/pkg/retired/lunabsd-2026.pub"
 echo "LunaBSD's old key" > "$key"
 lunapkg_configure "$R$SHARE"; check "the key was a retired LunaBSD one: replaced by the current one" "0 same" "$? $(cmp -s "$key" "$HERE/files/pkg/lunabsd.pub" && echo same || echo different)"
+
+# only where the repository has packages for this system
+fresh; echo FreeBSD:15:aarch64 > "$T/abi"
+lunapkg_configure "$R$SHARE" > /dev/null; check "a system the repository has no packages for: nothing configured" "1 no" "$? $([ -e "$conf" ] && echo yes || echo no)"
+fresh; lunapkg_configure "$R$SHARE"; echo FreeBSD:16:amd64 > "$T/abi"
+lunapkg_configure "$R$SHARE" > /dev/null; check "... and a LunaBSD.conf of ours that no longer fits is removed" "1 no" "$? $([ -e "$conf" ] && echo yes || echo no)"
+fresh; echo FreeBSD:16:amd64 > "$T/abi"; mkdir -p "$(dirname "$conf")"; echo "LunaBSD: { url: mine }" > "$conf"
+lunapkg_configure "$R$SHARE" > /dev/null; check "... but never someone else's" "LunaBSD: { url: mine }" "$(cat "$conf")"
+
+# switched off or not: the file, not its comments
+fresh; lunapkg_configure "$R$SHARE"
+lunapkg_enabled; check "the LunaBSD.conf written here counts as on (its comment says how to switch it off)" 0 $?
+sed -i 's/enabled: yes/enabled: no/' "$conf"
+lunapkg_enabled; check "enabled: no is off" 1 $?
+printf 'LunaBSD: { url: "x", enabled: false }\n' > "$conf"
+lunapkg_enabled; check "enabled: false is off" 1 $?
+rm -f "$conf"; lunapkg_enabled; check "no LunaBSD.conf is off" 1 $?
+
+# a new key also reaches someone whose LunaBSD.conf is their own
+fresh; mkdir -p "$R$SHARE/files/pkg/retired" "$(dirname "$key")" "$(dirname "$conf")"
+echo "LunaBSD's old key" > "$R$SHARE/files/pkg/retired/lunabsd-2026.pub"; echo "LunaBSD's old key" > "$key"
+echo "LunaBSD: { mine }" > "$conf"
+lunapkg_configure "$R$SHARE" > /dev/null
+check "own LunaBSD.conf: kept, but LunaBSD's key is brought up to date" "LunaBSD: { mine } same" "$(cat "$conf") $(cmp -s "$key" "$HERE/files/pkg/lunabsd.pub" && echo same || echo different)"
+
+# a copy chosen by hand (bootstrap.sh FBS_REF=...) stays
+fresh; lunapkg_configure "$R$SHARE"; touch "$T/offers"; echo "nimonht/lunabsd-setup v0.1.0" > "$R$SHARE/TREE_PINNED"
+lunapkg_switch "$R$SHARE" "$T/log"; check "a pinned copy: kept, says 2" "2 copy 0" "$? $(cat "$R$SHARE/setup.sh") $(grep -c 'pkg install' "$T/calls")"
+
+# the download first: if it fails, the copy never moved
+fresh; lunapkg_configure "$R$SHARE"; touch "$T/offers" "$T/fetch-fails"
+lunapkg_switch "$R$SHARE" "$T/log"; check "the download fails: no switch, copy in place, no install tried" "1 copy 0" "$? $(cat "$R$SHARE/setup.sh") $(grep -c 'pkg install' "$T/calls")"
+fresh; lunapkg_configure "$R$SHARE"; touch "$T/offers"
+lunapkg_switch "$R$SHARE" "$T/log"; check "... and when it works, it happens with the copy still in place" "0 yes" "$? $(cat "$T/tree-there-at-fetch" 2>/dev/null)"
+
+# hold and release around base's pkg upgrade
+fresh; touch "$T/db/lunabsd-setup" "$T/db/lunabsd-branding" "$T/db/lunabsd-caelestia" "$T/db/lunabsd-caelestia.locked"
+lunapkg_hold
+check "hold: LunaBSD's packages are locked (one locked already is left as it is)" "lunabsd-branding lunabsd-setup | lunabsd-branding lunabsd-setup" \
+	"$(cd "$T/db" && ls *.locked | sed 's/.locked//' | grep -v caelestia | tr '\n' ' ' | sed 's/ $//') | $(tr ' ' '\n' < "$R/var/db/lunabsd-pkg-held" | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//')"
+lunapkg_release
+check "release: unlocked again, the note gone, the user's own lock kept" "lunabsd-caelestia no" "$(cd "$T/db" && ls *.locked | sed 's/.locked//') $([ -e "$R/var/db/lunabsd-pkg-held" ] && echo yes || echo no)"
+fresh; lunapkg_hold; check "hold: nothing installed, nothing to do" no "$([ -e "$R/var/db/lunabsd-pkg-held" ] && echo yes || echo no)"
 
 printf '%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

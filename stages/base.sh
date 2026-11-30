@@ -34,7 +34,12 @@ fi
 say "bootstrapping pkg and updating the package catalogue"
 env ASSUME_ALWAYS_YES=yes pkg bootstrap -f >> "$LOG" 2>&1 ||
 	die "pkg bootstrap failed - is the network up? (try: ping pkg.freebsd.org)"
-pkg update -f >> "$LOG" 2>&1 || die "pkg update failed (details: $LOG)"
+# One repository that cannot be reached fails pkg update as a whole (LunaBSD's,
+# lib/lunapkg.sh, when GitHub Pages is down): only FreeBSD's must answer.
+if ! pkg update -f >> "$LOG" 2>&1; then
+	pkg update -f -r FreeBSD-ports >> "$LOG" 2>&1 || die "pkg update failed (details: $LOG)"
+	say "a package repository besides FreeBSD's could not be updated (details: $LOG); carrying on"
+fi
 # doas first, on its own: if anything later fails, the advice to run
 # "doas freebsd-setup" must work. "persist" remembers the password a while.
 pkg_get -q doas || warn "doas could not be installed yet (it is retried below)"
@@ -47,7 +52,11 @@ CONF
 	chmod 600 /usr/local/etc/doas.conf
 fi
 say "upgrading installed packages"
+# not LunaBSD's own: this run comes from them (sysup upgrades them)
+. "$REPO_DIR/lib/lunapkg.sh"
+lunapkg_hold
 env ASSUME_ALWAYS_YES=yes pkg upgrade -y >> "$LOG" 2>&1 || warn "pkg upgrade reported a problem (details: $LOG)"
+lunapkg_release
 
 if is_live && is_yes RUN_FREEBSD_UPDATE && freebsd-version -u | grep -q RELEASE; then
 	say "freebsd-update: base system security patches (a few minutes)"
