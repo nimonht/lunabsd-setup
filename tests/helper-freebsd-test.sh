@@ -61,7 +61,9 @@ out=$(P remove pkg); rc=$?
 ok "remove pkg itself: refused" 2 "$rc"
 ok "... and pkg is still there" 0 "$(pkg -N > /dev/null 2>&1; echo $?)"
 
-out=$(P service ntpd on); rc=$?
+# stdout and stderr both read to the end, as an app does: the daemon the
+# service starts must not keep them open (this would wait for ever)
+out=$(su -m probe -c "pkexec $HL service ntpd on" < /dev/null 2>&1); rc=$?
 ok "service ntpd on" "0 YES running" "$rc $(sysrc -n ntpd_enable) $(service ntpd status > /dev/null 2>&1 && echo running || echo stopped)"
 out=$(P service ntpd off); rc=$?
 ok "service ntpd off" "0 NO stopped" "$rc $(sysrc -n ntpd_enable) $(service ntpd status > /dev/null 2>&1 && echo running || echo stopped)"

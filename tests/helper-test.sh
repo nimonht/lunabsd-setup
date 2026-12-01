@@ -32,11 +32,12 @@ esac
 EOF
 printf '#!/bin/sh\necho "sysup $*" >> "$T/calls"\n[ -n "${EVENT_PIPE:-}" ] && echo "{\\"type\\":\\"INFO_FETCH_BEGIN\\"}" > "$EVENT_PIPE"\nexit 0\n' > "$T/bin/sysup"
 printf '#!/bin/sh\necho "sysrc $*" >> "$T/calls"\n' > "$T/bin/sysrc"
-printf '#!/bin/sh\necho "service $*" >> "$T/calls"\n[ "$2" = status ] && exit 1\nexit 0\n' > "$T/bin/service"
+# (its "start" leaves a daemon behind that keeps the output it was given open)
+printf '#!/bin/sh\necho "service $*" >> "$T/calls"\n[ "$2" = status ] && exit 1\n[ "$2" = start ] && { sleep 8 & }\necho "service $2 said this"\nexit 0\n' > "$T/bin/service"
 printf '#!/bin/sh\necho "logger $*" >> "$T/calls"\n' > "$T/bin/logger"
 printf '#!/bin/sh\n[ "$1" = -u ] && { cat "$T/uid"; exit 0; }\nexec /usr/bin/id "$@"\n' > "$T/bin/id"
 chmod +x "$T/bin/"*
-for c in sh env mktemp mkfifo rm cat tr sed sort printf; do
+for c in sh env mktemp mkfifo rm cat tr sed sort printf sleep; do
 	_p=$(command -v "$c") && [ "${_p#/}" != "$_p" ] && ln -sf "$_p" "$T/bin/$c"
 done
 sed -e "s|^PATH=.*|PATH=$T/bin|" -e "s|/usr/local/sbin/sysup|$T/bin/sysup|" \
@@ -95,6 +96,11 @@ reset; out=$(H autoremove); check "autoremove" "0 pkg autoremove -y EVENT_PIPE=s
 reset; out=$(H clean); check "clean" "0 pkg clean -a -y EVENT_PIPE=set ASSUME_ALWAYS_YES=yes;" "$? $(calls 'pkg clean')"
 
 reset; out=$(H service sshd on); check "service on: enabled and started" "0 sysrc sshd_enable=YES;service sshd status;service sshd start;" "$? $(calls '(sysrc|service)')"
+# the caller reads the helper's output to the end: a daemon the service
+# started must not keep it open
+reset; _t0=$(date +%s); out=$(sh "$T/helper" service sshd on 2>&1); _t1=$(date +%s)
+check "service on: the helper's output ends when the helper does (not when the daemon does)" yes "$([ $((_t1 - _t0)) -lt 5 ] && echo yes || echo "no: $((_t1 - _t0)) s")"
+check "... and the service's own message still reaches the caller" 1 "$(echo "$out" | grep -c 'service start said this')"
 reset; out=$(H service sshd off); check "service off: disabled (not running: nothing to stop)" "0 sysrc sshd_enable=NO;service sshd status;" "$? $(calls '(sysrc|service)')"
 reset; out=$(H service sendmail on); check "service: only the listed ones" "2 " "$? $(calls 'sysrc')"
 reset; out=$(H service sshd maybe); check "service: on or off only" "2 " "$? $(calls 'sysrc')"

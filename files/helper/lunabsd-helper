@@ -159,10 +159,19 @@ service)
 	syslog "service $1 $2"
 	_rc=0
 	sysrc "${1}_enable=$_v" >&2 || _rc=$?
+	# The service's own output goes through a file: the daemon it starts
+	# keeps its standard output and error open for as long as it runs, and
+	# they must not be the caller's (an app reading them would wait forever).
+	_out=$(mktemp /tmp/lunabsd-helper.XXXXXX) || die "no temporary file"
 	if [ "$_rc" -eq 0 ]; then
-		if [ "$_a" = start ]; then service "$1" status > /dev/null 2>&1 || service "$1" start >&2 || _rc=$?
-		else service "$1" status > /dev/null 2>&1 && { service "$1" stop >&2 || _rc=$?; }; fi
+		if [ "$_a" = start ]; then
+			service "$1" status < /dev/null > /dev/null 2>&1 || service "$1" start < /dev/null > "$_out" 2>&1 || _rc=$?
+		else
+			service "$1" status < /dev/null > /dev/null 2>&1 && { service "$1" stop < /dev/null > "$_out" 2>&1 || _rc=$?; }
+		fi
 	fi
+	cat "$_out" >&2
+	rm -f "$_out"
 	echo "done $_rc"
 	exit "$_rc"
 	;;
