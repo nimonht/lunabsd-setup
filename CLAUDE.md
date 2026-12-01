@@ -250,8 +250,9 @@ fetch -qo- https://raw.githubusercontent.com/nimonht/lunabsd-setup/BRANCH/bootst
   `EFI/freebsd`, no FreeBSD firmware entry), and the power cut during it
   (the next start lists both partitions as unfinished; `--cleanup` removes them).
 - FreeBSD's `py312-qt6-pyqt` 6.11.0 with Qt 6.11.2+ loses every
-  `pyqtSlot(result=...)` value (QML gets undefined; another project/another project
-  PR #202): the graphical installer must not use slot return values. pip's
+  `pyqtSlot(result=...)` value (QML gets undefined: PyQt6 6.11.0 carries an
+  older copy of Qt's private QMetaMethodBuilder layout): the graphical
+  installer must not use slot return values. pip's
   PyQt6 6.11.0 wheels do not show it (another compiler); only the ISO does.
 - The installed copy of this repo lives in `/usr/local/share/freebsd-setup`;
   `freebsd-setup` is a symlink to its `setup.sh`. Saved answers:
