@@ -52,6 +52,9 @@ install)
 	echo packaged > "$R/usr/local/share/freebsd-setup/setup.sh"
 	ln -sf /usr/local/share/freebsd-setup/setup.sh "$R/usr/local/sbin/freebsd-setup"
 	touch "$T/db/lunabsd-setup" "$T/db/lunabsd-caelestia"
+	# (the switch is interrupted once the packages are in: the signal
+	# reaches its shell, which is this script's parent)
+	if [ -e "$T/interrupt" ]; then kill -TERM "$PPID"; fi
 	;;
 delete) shift; for _p in "$@"; do case "$_p" in -*) ;; *) rm -f "$T/db/$_p" ;; esac; done ;;
 esac
@@ -61,7 +64,7 @@ export T R PATH="$T/bin:$PATH" LUNAPKG_ROOT="$R"
 
 # a tree as installations have it: a plain copy, with the live image's installer/
 fresh() {
-	rm -rf "$R" "$T/db" "$T/calls" "$T/offers" "$T/offers-hello" "$T/offers-pi" "$T/hello-fails" "$T/install-fails" "$T/tree-there-at-install" "$T/pkgver" \
+	rm -rf "$R" "$T/db" "$T/calls" "$T/offers" "$T/offers-hello" "$T/offers-pi" "$T/hello-fails" "$T/install-fails" "$T/tree-there-at-install" "$T/pkgver" "$T/interrupt" \
 		"$T/abi" "$T/fetch-fails" "$T/tree-there-at-fetch"
 	mkdir -p "$R$SHARE/files/pkg" "$R$SHARE/installer" "$R/usr/local/sbin" "$T/db"
 	cp "$HERE/distro.conf" "$R$SHARE/"
@@ -129,6 +132,32 @@ for _tv in 0.1.95 0.1.9 ""; do
 	[ -z "$_tv" ] || echo "$_tv abc" > "$R$SHARE/TREE_VERSION"
 	lunapkg_switch "$R$SHARE" "$T/log"; check "a copy at ${_tv:-no TREE_VERSION} against package 0.1.95: switched" "0 packaged" "$? $(cat "$R$SHARE/setup.sh")"
 done
+
+# an interrupt while the tree is out of place puts everything back
+fresh; lunapkg_configure "$R$SHARE"; touch "$T/offers" "$T/interrupt"
+( lunapkg_switch "$R$SHARE" "$T/log" ); check "TERM during pkg install: the switch ends with 1" 1 $?
+check "... the copy is back as it was" "copy gui" "$(cat "$R$SHARE/setup.sh" "$R$SHARE/installer/luna-installer" | tr '\n' ' ' | sed 's/ $//')"
+check "... nothing of the packages left in it" no "$([ -e "$R$SHARE/branding/logo" ] && echo yes || echo no)"
+check "... the command points at it again" "$SHARE/setup.sh" "$(readlink "$R/usr/local/sbin/freebsd-setup")"
+check "... what the attempt installed is removed, and no copy beside the tree" "| " "$(ls "$T/db" | tr '\n' ' ')| $(ls -d "$R$SHARE".before-pkg.* 2>/dev/null)"
+# the trap is there between the move and the end, and gone after; the
+# caller's own (setup.sh: trap 'exit 130' INT TERM) is back
+trap 'exit 130' INT TERM
+fresh; lunapkg_configure "$R$SHARE"; touch "$T/offers"
+lunapkg_switch "$R$SHARE" "$T/log"; trap > "$T/traps"
+check "after a switch that worked: its trap is gone, the caller's is back (setup.sh's)" "0 yes" "$(grep -c lunapkg_interrupted "$T/traps") $(grep -q 'exit 130' "$T/traps" && echo yes || echo no)"
+fresh; lunapkg_configure "$R$SHARE"; touch "$T/offers" "$T/install-fails"
+lunapkg_switch "$R$SHARE" "$T/log"; trap > "$T/traps"
+check "... and after one that failed" "0 yes" "$(grep -c lunapkg_interrupted "$T/traps") $(grep -q 'exit 130' "$T/traps" && echo yes || echo no)"
+trap - INT TERM
+check "... and its file of saved traps is gone" "" "$(ls "${TMPDIR:-/tmp}"/lunapkg-traps.* 2>/dev/null)"
+# lunapkg_restore alone, after a half switch
+fresh; _lt=$R$SHARE _ll=$T/log _lold=$R$SHARE.before-pkg.1 _lnew="lunabsd-setup lunabsd-branding" _llink=yes
+mv "$_lt" "$_lold"; rm -f "$LUNAPKG_CMD"; mkdir -p "$_lt/branding"; echo logo > "$_lt/branding/logo"
+touch "$T/db/lunabsd-setup" "$T/db/lunabsd-branding" "$T/db/other"
+lunapkg_restore
+check "restore after a half switch: copy, link and packages as before" "copy gui $SHARE/setup.sh other no" \
+	"$(cat "$R$SHARE/setup.sh" "$R$SHARE/installer/luna-installer" | tr '\n' ' ')$(readlink "$LUNAPKG_CMD") $(ls "$T/db") $([ -e "$_lt/branding" ] && echo yes || echo no)"
 
 # a new key reaches systems: a retired LunaBSD key is replaced, nobody else's
 fresh; mkdir -p "$R$SHARE/files/pkg/retired" "$(dirname "$key")"

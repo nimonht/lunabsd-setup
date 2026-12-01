@@ -143,27 +143,63 @@ lunapkg_switch() {
 	# the download first: the copy is out of place only while pkg installs
 	env ASSUME_ALWAYS_YES=yes pkg fetch -y -d -r LunaBSD lunabsd-setup >> "$_ll" 2>&1 || return 1
 	_lold="$_lt.before-pkg.$$"
-	rm -rf "$_lold"
-	mv "$_lt" "$_lold" || return 1
 	_lnew=lunabsd-setup
 	for _lp in lunabsd-branding lunabsd-caelestia; do
 		pkg info -e "$_lp" 2> /dev/null || _lnew="$_lnew $_lp"
 	done
 	_llink=no
-	[ -L "$LUNAPKG_CMD" ] && { rm -f "$LUNAPKG_CMD"; _llink=yes; }
+	rm -rf "$_lold"
+	mv "$_lt" "$_lold" || return 1
+	# from here to the end of the install the tree is out of place: an
+	# interrupt (Ctrl-C, shutdown, the window closing) puts it back. The
+	# caller's own traps (setup.sh restores the terminal) come back after:
+	# saved by trap itself in this shell (not $(trap): dash shows nothing
+	# there), into a file that is read back.
+	_ltrapf=$(mktemp "${TMPDIR:-/tmp}/lunapkg-traps.XXXXXX") || _ltrapf=""
+	[ -z "$_ltrapf" ] || trap > "$_ltrapf"
+	trap lunapkg_interrupted INT TERM HUP
+	[ -L "$LUNAPKG_CMD" ] && { _llink=yes; rm -f "$LUNAPKG_CMD"; }
 	if env ASSUME_ALWAYS_YES=yes pkg install -y -r LunaBSD lunabsd-setup >> "$_ll" 2>&1 &&
 		pkg info -e lunabsd-setup && [ -f "$_lt/setup.sh" ]; then
+		lunapkg_traps_back
 		rm -rf "$_lold"
 		return 0
 	fi
 	echo "lunapkg: the packages could not be installed; the copy stays" >> "$_ll"
+	lunapkg_restore
+	lunapkg_traps_back
+	return 1
+}
+
+# lunapkg_traps_back   the caller's traps as they were before lunapkg_switch
+lunapkg_traps_back() {
+	trap - INT TERM HUP
+	[ -n "$_ltrapf" ] || return 0
+	# shellcheck disable=SC1090 # trap's own output
+	. "$_ltrapf"
+	rm -f "$_ltrapf"
+}
+
+# lunapkg_restore   undo a half switch (lunapkg_switch's variables): what
+# the attempt installed is removed, the copy comes back as it was, and the
+# command points at it again.
+lunapkg_restore() {
 	# only what this attempt installed
 	# shellcheck disable=SC2086 # one word per package
-	env ASSUME_ALWAYS_YES=yes pkg delete -y $_lnew >> "$_ll" 2>&1 || true
+	[ -z "$_lnew" ] || env ASSUME_ALWAYS_YES=yes pkg delete -y $_lnew >> "$_ll" 2>&1 || true
 	rm -rf "$_lt"
 	mv "$_lold" "$_lt"
 	[ "$_llink" = no ] || ln -sf "${_lt#"${LUNAPKG_ROOT:-}"}/setup.sh" "$LUNAPKG_CMD"
-	return 1
+	return 0
+}
+
+# the trap of lunapkg_switch: put everything back, then end the run
+lunapkg_interrupted() {
+	trap - INT TERM HUP
+	[ -z "$_ltrapf" ] || rm -f "$_ltrapf"
+	echo "lunapkg: interrupted; the copy is put back" >> "$_ll"
+	lunapkg_restore
+	exit 1
 }
 
 # lunapkg_apps [LOG]   LunaBSD's desktop apps from the repository, the ones

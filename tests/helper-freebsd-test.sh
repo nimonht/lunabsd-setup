@@ -59,6 +59,8 @@ out=$(P remove figlet); rc=$?
 ok "remove through pkexec" "0 done 0 gone" "$rc $(echo "$out" | tail -1) $(pkg info -e figlet && echo there || echo gone)"
 out=$(P remove pkg); rc=$?
 ok "remove pkg itself: refused" 2 "$rc"
+out=$(P remove "pkg-$(pkg query %v pkg)"); rc=$?
+ok "remove pkg-VERSION (pkg takes it for pkg): refused as well" 2 "$rc"
 ok "... and pkg is still there" 0 "$(pkg -N > /dev/null 2>&1; echo $?)"
 
 # stdout and stderr both read to the end, as an app does: the daemon the
@@ -67,6 +69,12 @@ out=$(su -m probe -c "pkexec $HL service ntpd on" < /dev/null 2>&1); rc=$?
 ok "service ntpd on" "0 YES running" "$rc $(sysrc -n ntpd_enable) $(service ntpd status > /dev/null 2>&1 && echo running || echo stopped)"
 out=$(P service ntpd off); rc=$?
 ok "service ntpd off" "0 NO stopped" "$rc $(sysrc -n ntpd_enable) $(service ntpd status > /dev/null 2>&1 && echo running || echo stopped)"
+# avahi: the rc.conf variable is avahi_daemon_enable, the script avahi-daemon
+pkg install -y avahi-app > /dev/null 2>&1
+out=$(su -m probe -c "pkexec $HL service avahi_daemon on" < /dev/null 2>&1); rc=$?
+ok "service avahi_daemon on" "0 YES running" "$rc $(sysrc -n avahi_daemon_enable) $(service avahi-daemon status > /dev/null 2>&1 && echo running || echo stopped)"
+out=$(su -m probe -c "pkexec $HL service avahi_daemon off" < /dev/null 2>&1); rc=$?
+ok "service avahi_daemon off" "0 NO stopped" "$rc $(sysrc -n avahi_daemon_enable) $(service avahi-daemon status > /dev/null 2>&1 && echo running || echo stopped)"
 out=$(P service sendmail on); ok "service: not one of the list" 2 $?
 
 out=$(U "pkexec $HL shell"); rc=$?

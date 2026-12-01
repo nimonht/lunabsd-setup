@@ -19,11 +19,20 @@
 #   autoremove            remove packages nothing needs any more
 #   clean                 empty the package cache
 #   service NAME on|off   one of: pf sshd cupsd avahi_daemon ntpd
+#                         (the names are rc.conf variable stems: avahi_daemon
+#                         runs the script avahi-daemon)
 #
 # Output: pkg's progress events (EVENT_PIPE), one JSON object a line,
 # prefixed "event "; the last line is "done CODE". pkg's own messages go to
-# stderr. Every action is logged to syslog (lunabsd-helper).
+# a temporary file; when the command fails, its last lines go to stderr.
+# Every action is logged to syslog (lunabsd-helper).
 set -u
+# no pathname expansion anywhere: PROTECTED holds the pattern lunabsd-*,
+# which must never expand against the files of the current folder
+set -f
+# the app that started this may go away (window closed): writes to our
+# output then fail, and the work (a half-done upgrade) must go on
+trap '' PIPE
 PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
 export PATH
 umask 022
@@ -34,6 +43,14 @@ SERVICES="pf sshd cupsd avahi_daemon ntpd"
 PROTECTED="pkg lunabsd-* doas sudo dbus polkit seatd consolekit2 drm-kmod
 xorg xorg-minimal plasma6-plasma plasma6-plasma-desktop plasma6-kwin
 hyprland ly sddm"
+
+_d="" _cmdout=""
+cleanup() {
+	[ -z "$_cmdout" ] || rm -f "$_cmdout"
+	[ -z "$_d" ] || rm -rf "$_d"
+}
+trap cleanup EXIT
+trap 'exit 2' INT TERM HUP
 
 die() { printf '%s\n' "lunabsd-helper: $*" >&2; echo "done 2"; exit 2; }
 syslog() { logger -t lunabsd-helper "$* (asked by uid ${PKEXEC_UID:-$(id -u)})" 2> /dev/null || true; }
@@ -55,37 +72,62 @@ protected() {
 }
 
 # plan NAME...: NAME and everything that depends on it, installed (what
-# pkg delete would take), one a line, sorted
+# pkg delete would take), one a line, sorted. One pkg query for all: lines
+# "NAME RDEP", one per pair (a package nothing needs prints no such line).
 plan() {
-	_todo="$*" _seen=" "
-	while [ -n "$_todo" ]; do
-		set -- $_todo
-		_todo=""
-		for _pn in "$@"; do
-			case "$_seen" in *" $_pn "*) continue ;; esac
-			_seen="$_seen$_pn "
-			_todo="$_todo $(pkg query '%rn' "$_pn" 2> /dev/null | tr '\n' ' ')"
-		done
-		_todo=$(printf '%s\n' $_todo | sort -u | tr '\n' ' ')
-		_todo=${_todo% }
+	pkg query -a '%n %rn' 2> /dev/null | awk -v roots="$*" '
+	NF == 2 { r[$1] = r[$1] " " $2 }
+	END {
+		n = split(roots, q, " ")
+		for (i = 1; i <= n; i++) seen[q[i]] = 1
+		for (i = 1; i <= n; i++) {
+			m = split(r[q[i]], d, " ")
+			for (j = 1; j <= m; j++)
+				if (!(d[j] in seen)) { seen[d[j]] = 1; q[++n] = d[j] }
+		}
+		for (k in seen) print k
+	}' | LC_ALL=C sort
+}
+
+# resolve NAME...: the installed packages' own names (pkg takes NAME-VERSION
+# for NAME, which would slip past protected()), in $_names; refuses what is
+# not installed or not one package
+resolve() {
+	_names=""
+	for _n in "$@"; do
+		valid_name "$_n" || die "not a package name: $_n"
+		_c=$(pkg query '%n' "$_n" 2> /dev/null)
+		case "$_c" in
+		"") die "not installed: $_n" ;;
+		*"
+"*) die "$_n names more than one package" ;;
+		esac
+		_names="$_names $_c"
 	done
-	printf '%s\n' $_seen | sed '/^$/d' | LC_ALL=C sort
+	# shellcheck disable=SC2086 # one word per package (no globbing: set -f)
+	set -- $_names
+	_names="$*"
 }
 
 # run COMMAND...: with pkg's events relayed to stdout ("event JSON")
 run() {
 	_d=$(mktemp -d /tmp/lunabsd-helper.XXXXXX) || die "no temporary folder"
-	mkfifo -m 600 "$_d/events" || { rm -rf "$_d"; die "no event pipe"; }
+	mkfifo -m 600 "$_d/events" || die "no event pipe"
+	_cmdout=$(mktemp /tmp/lunabsd-helper.XXXXXX) || die "no temporary file"
 	# (pkg writes one JSON object a line, and some empty lines)
 	(while IFS= read -r _line; do [ -z "$_line" ] || printf 'event %s\n' "$_line"; done < "$_d/events") &
 	_reader=$!
 	# hold the pipe open between pkg's runs (sysup runs pkg several times)
 	exec 3> "$_d/events"
 	_rc=0
-	env EVENT_PIPE="$_d/events" ASSUME_ALWAYS_YES=yes "$@" < /dev/null >&2 || _rc=$?
+	# (3>&-: a process the command leaves running, a daemon its install
+	# script starts, must not keep the pipe open: wait would never end)
+	env EVENT_PIPE="$_d/events" ASSUME_ALWAYS_YES=yes "$@" < /dev/null >> "$_cmdout" 2>&1 3>&- || _rc=$?
 	exec 3>&-
 	wait "$_reader" 2> /dev/null
-	rm -rf "$_d"
+	[ "$_rc" -eq 0 ] || tail -n 5 "$_cmdout" >&2
+	rm -rf "$_d" "$_cmdout"
+	_d="" _cmdout=""
 	return "$_rc"
 }
 
@@ -96,11 +138,9 @@ shift
 # plan-remove is a question, not an action: any user may ask it
 if [ "$VERB" = plan-remove ]; then
 	[ $# -ge 1 ] || die "plan-remove needs package names"
-	for _n in "$@"; do
-		valid_name "$_n" || die "not a package name: $_n"
-		pkg info -e "$_n" 2> /dev/null || die "not installed: $_n"
-	done
-	plan "$@" | while read -r _p; do
+	resolve "$@"
+	# shellcheck disable=SC2086
+	plan $_names | while read -r _p; do
 		if protected "$_p"; then echo "protected $_p"; else echo "$_p"; fi
 	done
 	echo "done 0"
@@ -121,17 +161,16 @@ install)
 	;;
 remove)
 	[ $# -ge 1 ] || die "remove needs package names"
-	for _n in "$@"; do
-		valid_name "$_n" || die "not a package name: $_n"
-		pkg info -e "$_n" 2> /dev/null || die "not installed: $_n"
-	done
-	_named=" $* "
-	for _p in $(plan "$@"); do
+	resolve "$@"
+	_named=" $_names "
+	# shellcheck disable=SC2086
+	for _p in $(plan $_names); do
 		protected "$_p" && die "$_p cannot be removed: the system needs it"
 		case "$_named" in *" $_p "*) ;; *) die "removing this also removes $_p: name it too (plan-remove lists all)" ;; esac
 	done
 	syslog "remove $*"
-	run pkg delete -y -- "$@"
+	# shellcheck disable=SC2086
+	run pkg delete -y -- $_names
 	;;
 upgrade)
 	[ $# -eq 0 ] || die "upgrade takes no arguments"
@@ -157,21 +196,26 @@ service)
 	*) die "service $1: on or off, not $2" ;;
 	esac
 	syslog "service $1 $2"
+	# the rc.d script is not always named like the rc.conf variable
+	case "$1" in
+	avahi_daemon) _s=avahi-daemon ;;
+	*) _s=$1 ;;
+	esac
 	_rc=0
 	sysrc "${1}_enable=$_v" >&2 || _rc=$?
 	# The service's own output goes through a file: the daemon it starts
 	# keeps its standard output and error open for as long as it runs, and
 	# they must not be the caller's (an app reading them would wait forever).
-	_out=$(mktemp /tmp/lunabsd-helper.XXXXXX) || die "no temporary file"
+	_cmdout=$(mktemp /tmp/lunabsd-helper.XXXXXX) || die "no temporary file"
 	if [ "$_rc" -eq 0 ]; then
 		if [ "$_a" = start ]; then
-			service "$1" status < /dev/null > /dev/null 2>&1 || service "$1" start < /dev/null > "$_out" 2>&1 || _rc=$?
+			service "$_s" status < /dev/null > /dev/null 2>&1 || service "$_s" start < /dev/null > "$_cmdout" 2>&1 || _rc=$?
 		else
-			service "$1" status < /dev/null > /dev/null 2>&1 && { service "$1" stop < /dev/null > "$_out" 2>&1 || _rc=$?; }
+			service "$_s" status < /dev/null > /dev/null 2>&1 && { service "$_s" stop < /dev/null > "$_cmdout" 2>&1 || _rc=$?; }
 		fi
 	fi
-	cat "$_out" >&2
-	rm -f "$_out"
+	cat "$_cmdout" >&2
+	rm -f "$_cmdout"
 	echo "done $_rc"
 	exit "$_rc"
 	;;
