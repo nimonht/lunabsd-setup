@@ -3,12 +3,11 @@
 """Secure Boot building blocks for LunaBSD (Python standard library only;
 signatures are made with the openssl command).
 
-LunaBSD starts with Secure Boot on the way Linux distributions without their
-own Microsoft signature do (Linux's shim-signed, another tool): a shim signed by
-Microsoft (Linux's) starts FreeBSD's loader.efi, which is signed with a key
-of this machine that the user enrolled once in shim's MOK list. On firmware
-in Setup Mode, the machine's own keys go straight into the firmware, as
-a key tool does. docs/SECUREBOOT.md explains it; lib/secureboot.sh uses this.
+LunaBSD starts with Secure Boot on through a shim signed by Microsoft
+(shim 16.1-7), which starts FreeBSD's loader.efi, signed with a key of this
+machine that the user enrolled once in shim's MOK list. On firmware in Setup
+Mode, the machine's own keys go straight into the firmware, next to
+Microsoft's. docs/SECUREBOOT.md explains it; lib/secureboot.sh uses this.
 
   secureboot.py sbat IN OUT VERSION       add a .sbat section (shim needs it)
   secureboot.py sections FILE             list the PE sections

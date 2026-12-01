@@ -680,7 +680,8 @@ disk_removable() {
 }
 
 # disk_efi_systems DISK   folders on the disk's EFI partition, i.e. the
-# systems it starts ("linux, Microsoft"); BOOT (the fallback path) left out
+# systems it starts (the folder of a Linux system, "Microsoft"); BOOT (the
+# fallback path) left out
 disk_efi_systems() {
 	_ee=$(esp_of "$1"); [ -n "$_ee" ] || return 0
 	# (a fixed place cleanup() knows: this runs in $(...), whose variables it never sees)
@@ -733,7 +734,7 @@ bitlocker_found() {
 # chain_ok FILE [ESP_DIR]   can FreeBSD's menu start this loader (key L)?
 # FreeBSD's "chain" command does not tell the started program where it was
 # loaded from. Windows Boot Manager does not need that; Limine then only
-# finds its menu in its default places; shim (Linux, Linux...) cannot find
+# finds its menu in its default places; the shim of a Linux system cannot find
 # GRUB at all. Everything else is reached from the firmware boot menu.
 chain_ok() {
 	case "$1" in
@@ -1126,8 +1127,9 @@ detect_boot() {
 	for _c in limine.conf limine/limine.conf boot/limine.conf boot/limine/limine.conf EFI/BOOT/limine.conf EFI/limine/limine.conf EFI/Limine/limine.conf; do
 		[ -f "$ESP_TMP/$_c" ] && { LIMINE_CONF=$_c; break; }
 	done
-	# Limine with an enrolled checksum of its menu file (Linux's default)
-	# stops starting at all when that file changes: then it is left alone.
+	# Limine with an enrolled checksum of its menu file (some Linux systems set
+	# this up) stops starting at all when that file changes: then it is left
+	# alone.
 	if [ -n "$LIMINE_CONF" ] && limine_locked "$ESP_TMP"; then LIMINE_LOCKED=yes; fi
 	[ -f "$ESP_TMP/loader/loader.conf" ] && [ -d "$ESP_TMP/EFI/systemd" ] && HAS_SDBOOT=yes
 	[ -d "$ESP_TMP/EFI/refind" ] && HAS_REFIND=yes
@@ -1298,7 +1300,7 @@ EOF
 }
 
 # Secure Boot (docs/SECUREBOOT.md). SB_STATE: on, off, setup (Setup Mode)
-# or unsupported. SB_PLAN: shim (the new system starts through Linux's
+# or unsupported. SB_PLAN: shim (the new system starts through a
 # Microsoft-signed shim and a loader signed with this computer's key, which
 # the user confirms once at the first start), own (Setup Mode: this
 # computer's keys and Microsoft's are enrolled) or none. SB_WHY: why
@@ -1785,8 +1787,9 @@ boot_integrate() {
 		# systemd-boot starts the first entry in its sort order unless told
 		# otherwise; entries without sort-key sort by file name, reversed.
 		# "A-freebsd.conf" sorts after every usual name (checked with bootctl
-		# list against linux, machine-id, Windows and LTS
-		# entries), so the user's current default stays the default.
+		# list against entries named after a distribution and its kernel, a
+		# machine-id, or Windows), so the user's current default stays the
+		# default.
 		_old_sd="$_esp/loader/entries/freebsd.conf"
 		[ "$(cat "$_old_sd" 2>/dev/null)" = "$(printf 'title   FreeBSD\nefi     /EFI/freebsd/loader.efi')" ] && rm -f "$_old_sd"
 		[ -e "$_esp/loader/entries/A-freebsd.conf" ] || SDBOOT_ADDED=yes
@@ -2055,8 +2058,8 @@ menuentry \"FreeBSD\" {
 }
 EOF
 
-then:  sudo update-grub                               (Linux, Linux, Linux)
-or:    sudo grub2-mkconfig -o /boot/grub2/grub.cfg    (Linux, Linux)
+then:  sudo update-grub
+or, on some systems:  sudo grub2-mkconfig -o /boot/grub2/grub.cfg
 More: https://github.com/nimonht/lunabsd-setup/blob/main/docs/DUAL-BOOT.md"
 fi
 if [ "$INSTALL_MODE" = alongside ] && [ "${LIMINE_LOCKED:-no}" = yes ]; then

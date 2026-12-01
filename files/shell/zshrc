@@ -1,7 +1,6 @@
 # Written by FreeBSD-setup: the ready-made zsh setup (terminal style).
 # zsh reads this file for every interactive shell, before your ~/.zshrc.
 # Turn it off for yourself:  terminal-style off
-# Inspired by the Linux, another system and another system setups; written for FreeBSD.
 
 [[ -o interactive ]] || return 0
 [[ -e ${XDG_CONFIG_HOME:-$HOME/.config}/freebsd-setup/terminal-off ]] && return 0
@@ -74,15 +73,6 @@ alias big="pkg query '%sb %n' | sort -n | tail -40"
 alias rip="pkg query '%t %n-%v' | sort -n | tail -100"
 alias jctl='doas dmesg -a | less'
 backup() { cp -- "$1" "$1.bak"; }
-apt() {
-	print "FreeBSD uses pkg, not apt:"
-	print "  pkg search NAME          find software"
-	print "  doas pkg install NAME    install it"
-	print "  sysup                    update everything"
-}
-apt-get() { apt; }
-pkgtool() { apt; }
-dnf() { apt; }
 
 # Suggestions as you type (accept with the Right arrow), then colours for
 # commands as you type them (this one must come last).

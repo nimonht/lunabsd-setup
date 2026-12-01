@@ -9,8 +9,8 @@
 
 **FreeBSD, ready for your desktop.** LunaBSD is a desktop distribution of
 FreeBSD 15: a live USB stick that starts KDE Plasma so you can try it, a
-graphical installer in the style of Linux's or a setup wizard, and a
-desktop that is set up for your hardware when it arrives.
+graphical installer that asks one thing at a time, and a desktop that is set
+up for your hardware when it arrives.
 
 - **Try before installing.** The USB stick starts a complete KDE Plasma
   desktop with Firefox. A *Welcome* window offers *Try* or *Install*.
@@ -50,47 +50,45 @@ things the desktops expect from Linux.
 | ![The boot menu](docs/images/boot-menu.png) | ![The wallpaper](https://raw.githubusercontent.com/nimonht/lunabsd-branding/main/lunabsd-wallpaper-preview.jpg) |
 | The boot menu | The wallpaper (a night version goes with dark mode) |
 
-The look is LunaBSD's own: parchment, ink and a measuring grid, with menus
-whose interaction is inspired by NieR:Automata's. Logo, colours, type and
-where each piece is used: [lunabsd-branding: docs/BRANDING.md](https://github.com/nimonht/lunabsd-branding/blob/main/docs/BRANDING.md).
+The look is LunaBSD's own: parchment, ink and a measuring grid. Logo,
+colours, type and where each piece is used: [lunabsd-branding: docs/BRANDING.md](https://github.com/nimonht/lunabsd-branding/blob/main/docs/BRANDING.md).
 
 > **Status: 0.1 "Crescent", a preview.** What installs the system and sets
 > up the desktop is FreeBSD-setup's tested code. The live ISO has run in
 > virtual machines (UEFI, as a DVD and as a USB stick: the installer, its
 > hardware and disk check, which offers the empty disk and never the stick
-> itself, and Secure Boot with Microsoft's keys and in Setup Mode) and on one
-> real laptop ([a test laptop](docs/HARDWARE.md#machines-reported), Intel
-> graphics), where the live KDE Plasma desktop starts and finds Wi-Fi
+> itself, and Secure Boot with Microsoft's keys and in Setup Mode) and on real
+> hardware, where the live KDE Plasma desktop starts and finds Wi-Fi
 > networks. Not tried yet: an installation started from the ISO on real
 > hardware, and connecting to Wi-Fi from the live system since its last fix.
 > Please report what happens on yours.
 
 ## Is LunaBSD right for you?
 
-Read this before you install. FreeBSD is not a drop-in replacement for Linux,
-Windows or macOS on a desktop or laptop: it supports less hardware and runs
-less software, and no distribution can change that.
+Read this before you install. FreeBSD supports a narrower range of hardware
+and software on a desktop or laptop than you may expect, and no distribution
+can change that. This is what works on LunaBSD:
 
-| | Linux (e.g. Linux) | Windows / macOS | LunaBSD |
-|---|---|---|---|
-| KDE Plasma / Hyprland desktop | Yes | No | Yes, needs a real GPU (below) |
-| Intel / AMD graphics | Yes | Yes | Yes (not yet: Intel Lunar Lake/Battlemage; AMD Radeon RX 9000 may not work yet) |
-| NVIDIA graphics | Yes | Yes | Yes for GTX 750 / 900 series and newer; older cards: no Wayland desktop |
-| Laptop hybrid graphics | Yes, GPU powers off | Yes | Partly: games on the fast GPU with `gpu-run`; it cannot power off, so battery life suffers |
-| Wi-Fi | Yes | Yes | Mostly: Intel and Realtek work, newer MediaTek/Qualcomm chips are recent additions, Broadcom does not work. Often slower than on Linux |
-| Bluetooth | Yes | Yes | Barely: keyboards/mice paired by hand; no Bluetooth headphones |
-| Sleep (suspend) | Yes | Yes | Sometimes: works on many Intel laptops (S3). Closing the lid does nothing on laptops with an NVIDIA driver and on "modern standby" laptops. No hibernate |
-| Sound | Yes | Yes | Yes, except laptops with Intel "Smart Sound"/SOF audio |
-| Webcam, printers, scanners, USB drives | Yes | Yes | Yes (most webcams; driverless network printers) |
-| Fingerprint / face login | Mostly | Yes | No |
-| Running in VirtualBox / VMware | Yes | Yes | Console only: these desktops need a 3D graphics driver that VMs don't have on FreeBSD |
-| Browsers | Chrome, Firefox | All | Firefox, Chromium (no official Chrome) |
-| Office | LibreOffice, OnlyOffice | MS Office | LibreOffice |
-| Netflix/Spotify/Discord/Zoom/Teams apps | Yes (Flatpak) | Yes | Web versions only; no Flatpak/Snap/AppImage |
-| Steam games | Yes (Proton) | Yes | Some: the Linux Steam client through a compatibility layer; many games run, anti-cheat games don't, things break more often |
-| Snapshots and undo | Yes (Btrfs) | System Restore / Time Machine | Yes: ZFS snapshots and boot environments |
-| Disk encryption | Yes | BitLocker / FileVault | Yes, optional: FreeBSD's whole partition (GELI, AES-256); the passphrase is typed at every start |
-| Secure Boot | Yes (signed shim) | Yes | Yes, stays on: Linux's Microsoft-signed shim and the computer's own key, confirmed once on a blue screen; or the computer's own keys from Setup Mode ([docs/SECUREBOOT.md](docs/SECUREBOOT.md)). Tested in a VM's firmware only. FreeBSD's loader does not check the kernel |
+| | On LunaBSD |
+|---|---|
+| KDE Plasma / Hyprland desktop | Yes, needs a real GPU (below) |
+| Intel / AMD graphics | Yes (not yet: Intel Lunar Lake/Battlemage; AMD Radeon RX 9000 may not work yet) |
+| NVIDIA graphics | Yes for GTX 750 / 900 series and newer; older cards: no Wayland desktop |
+| Laptop hybrid graphics | Partly: games on the fast GPU with `gpu-run`; the extra GPU cannot power off, so battery life suffers |
+| Wi-Fi | Mostly: Intel and Realtek work, newer MediaTek/Qualcomm chips are recent additions, Broadcom does not work. Speeds are often lower than the card could reach |
+| Bluetooth | Barely: keyboards/mice paired by hand; no Bluetooth headphones |
+| Sleep (suspend) | Sometimes: works on many Intel laptops (S3). Closing the lid does nothing on laptops with an NVIDIA driver and on "modern standby" laptops. No hibernate |
+| Sound | Yes, except laptops with Intel "Smart Sound"/SOF audio |
+| Webcam, printers, scanners, USB drives | Yes (most webcams; driverless network printers) |
+| Fingerprint / face login | No |
+| Running in a virtual machine | Console only: these desktops need a 3D graphics driver that virtual machines don't have on FreeBSD |
+| Browsers | Firefox, Chromium |
+| Office | LibreOffice |
+| Streaming, music, chat and video-call services | Their websites only; no separate apps for them |
+| Steam games | Some: the Linux Steam client through a compatibility layer; many games run, anti-cheat games don't, things break more often |
+| Snapshots and undo | Yes: ZFS snapshots and boot environments |
+| Disk encryption | Yes, optional: FreeBSD's whole partition (GELI, AES-256); the passphrase is typed at every start |
+| Secure Boot | Yes, stays on: a Microsoft-signed shim and the computer's own key, confirmed once on a blue screen; or the computer's own keys from Setup Mode ([docs/SECUREBOOT.md](docs/SECUREBOOT.md)). Tested in a VM's firmware only. FreeBSD's loader does not check the kernel |
 
 LunaBSD suits you if you like its design and ZFS, your hardware is in the
 supported range, and you mostly use open-source software and web apps. It does
@@ -144,9 +142,10 @@ Download `lunabsd-0.1-amd64.iso` and its `.sha256` file from the
 it yourself: [lunabsd-iso: docs/BUILDING.md](https://github.com/nimonht/lunabsd-iso/blob/main/docs/BUILDING.md)), then write it to the
 stick. This erases the stick.
 
-- Windows: [a USB image writer](https://example.org) (when it asks, choose *DD image* mode)
-  or [a USB image writer](https://example.org)
-- macOS / Linux: a USB image writer, or
+- Windows: a USB image writer that writes the ISO as it is (a raw or
+  *DD image* mode). Do not use a mode that copies the ISO's files: it loses
+  the boot code.
+- macOS / Linux: a USB image writer in the same raw mode, or
   `sudo dd if=lunabsd-0.1-amd64.iso of=/dev/<stick> bs=1M status=progress`
 
 Check the download first if you can: `sha256sum -c lunabsd-0.1-amd64.iso.sha256`
@@ -198,9 +197,9 @@ restart.
   pick *FreeBSD* in the firmware boot menu (F12/F8/Esc).
 - Next to other systems: FreeBSD is added to the Limine or systemd-boot menu
   when it finds one (a Limine that protects its menu with a checksum, as
-  Linux's does, is left alone: the installer shows the one command to run
-  in Linux), rEFInd finds it by itself, and it normally appears as *FreeBSD*
-  in the firmware boot menu (F12/F8/Esc). If the installer's last screen says
+  some Linux systems set it up, is left alone: the installer shows the one
+  command to run in Linux), rEFInd finds it by itself, and it normally
+  appears as *FreeBSD* in the firmware boot menu (F12/F8/Esc). If the installer's last screen says
   it could not add a firmware boot entry, FreeBSD starts only from the Limine,
   systemd-boot or rEFInd menu, if you have one; otherwise add an entry for
   `\EFI\freebsd\loader.efi` in the firmware setup's boot options. If you chose
@@ -279,8 +278,8 @@ The installer asks for a terminal style: fish (the default), zsh, bash or
 plain. The first three give the terminal (Konsole, foot) colours, completion,
 history search on the Up arrow (fish and zsh also suggest as you type), a
 prompt that shows the git branch ([starship](https://starship.rs)), the
-JetBrainsMono Nerd Font and a system summary (fastfetch) in every new shell,
-similar to Linux. Short extra commands: `ll`, `la`, `lt` (listings), `z DIR`
+JetBrainsMono Nerd Font and a system summary (fastfetch) in every new shell.
+Short extra commands: `ll`, `la`, `lt` (listings), `z DIR`
 (jump to a folder you used before), `update` (`sysup`), `cleanup`, `psmem`.
 Standard commands such as `ls`, `cat` and `cd` are left as they are, so guides
 and scripts keep working.
@@ -295,9 +294,9 @@ Caelestia's own setup.
 
 ### The desktops
 
-KDE Plasma is a complete, Windows-like desktop with its own settings app, file
+KDE Plasma is a complete desktop with its own settings app, file
 manager (Dolphin), terminal (Konsole) and screenshot tool. Most of it works on
-FreeBSD as on Linux. The Wi-Fi and Bluetooth settings do not (they need
+FreeBSD. The Wi-Fi and Bluetooth settings do not (they need
 Linux-only services; use the NetworkMgr tray icon for networks), and neither
 does System Monitor's Applications page. Date & Time and the battery applet's
 power-profile switch are served by small services this setup adds; they are
@@ -411,8 +410,8 @@ puts the tree together from them (parts not cloned come from GitHub).
 
 To build the ISO yourself (on FreeBSD, or on Linux through a FreeBSD virtual
 machine), change what is on it, or test it: [lunabsd-iso: docs/BUILDING.md](https://github.com/nimonht/lunabsd-iso/blob/main/docs/BUILDING.md).
-What LunaBSD takes from Linux, Linux, Linux and Linux, and what is
-planned: [docs/DISTRO.md](docs/DISTRO.md).
+What LunaBSD has and what is planned: [docs/DISTRO.md](docs/DISTRO.md), the
+roadmap.
 
 ```sh
 ./setup.sh --report              # hardware compatibility report

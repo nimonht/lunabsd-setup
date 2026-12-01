@@ -33,7 +33,7 @@ Wayland desktops: they need a graphics driver with kernel mode setting (KMS).
 | NVIDIA GeForce 16/20/30/40/50 series (Turing and newer) | `nvidia-driver` (current) | Yes |
 | NVIDIA GeForce GTX 750/900/10 series, Titan V (Maxwell, Pascal, Volta) | `nvidia-driver-580` (legacy, last for these GPUs) | Yes |
 | NVIDIA Kepler (GTX 600/700) and older | `nvidia-driver-470/390/340/304`; cards older than that get no driver | No, when this card drives the screen (X11-only drivers). On a laptop whose Intel/AMD GPU drives the screen, the desktop runs there and the NVIDIA card stays unused |
-| VirtualBox, VMware, QEMU/KVM, Hyper-V, bhyve | none | No: console only |
+| A virtual machine (QEMU/KVM, bhyve, other hypervisors) | none | No: console only |
 
 The NVIDIA branch comes from NVIDIA's own list of device IDs
 ([lib/nvidia-branches.txt](../lib/nvidia-branches.txt), generated from the
@@ -42,7 +42,7 @@ driver's README), so every card gets exactly the driver NVIDIA supports it with.
 Laptops with two GPUs (Intel/AMD + NVIDIA/AMD): the desktop runs on the
 integrated GPU, which drives the screen; `gpu-run <program>` runs a program on
 the other one. On FreeBSD the extra GPU cannot be powered down completely, so
-expect shorter battery life than on Windows or Linux. To leave the NVIDIA card
+expect shorter battery life. To leave the NVIDIA card
 without a driver, set `GPU_DRIVERS="intel"` (or `amd`) in
 `/usr/local/etc/freebsd-setup.conf` before installing (in the installer's
 answers file) or before running the setup. If the NVIDIA driver is already
@@ -94,13 +94,12 @@ in Europe and most of Asia) or on a radar channel does not show up.
   stay.
 
 Which rules each country gets is in [lib/wifi-countries.txt](../lib/wifi-countries.txt):
-FreeBSD's own, except where Linux's up-to-date list shows that the country
-allows more channels (a country, for example, allows 12-13). On a real
-card (an Intel Wi-Fi card, `iwlwifi`), networks on channels 13 and 52
-appear once the country is set. Its first automatic detection there chose
-the United States (one router's six network names outvoted the rest); the
-vote per channel that fixes it is tested with recorded scan results
-(`tests/wifi-country-test.sh`), not yet on the laptop. If your network is
+FreeBSD's own, except where the up-to-date regulatory list (wireless-regdb)
+shows that the country allows more channels (Brazil, for example, gets the
+`APAC` rules, which allow channels 1-13). On a real Intel card (`iwlwifi`),
+networks on channels 13 and 52 appear once the country is set. The vote per
+channel described above is tested with recorded scan results
+(`tests/wifi-country-test.sh`), not yet on real hardware. If your network is
 missing, set the country by hand: on the installer's network page, or
 `doas luna-wifi country XX` in a terminal on the live system.
 
@@ -122,4 +121,5 @@ Add yours with a pull request or an issue (include `freebsd-setup --report`).
 | Machine | FreeBSD | Desktop | Notes |
 |---|---|---|---|
 | QEMU/KVM virtual machine (q35, OVMF) | 15.1 | console only (as expected) | the automated test machine; installer and all setup stages pass |
-| a test laptop (an Intel CPU, an Intel GPU + an NVIDIA GPU, an Intel Wi-Fi card Wi-Fi) | 15.1 | live USB: KDE Plasma runs | Intel graphics works (`i915kms`). KDE Plasma needed `plasma6-plasma-integration-qt6` (KWin crashed in Qt without it). Wi-Fi: `iwlwifi` works and finds a user's networks on channels 13 and 52 once the country is right; the automatic country chose US once (fixed: one vote per channel, unconfirmed). Connecting from the live system refused every password (`wpa_passphrase` reading a pipe, fixed; unconfirmed) |
+
+No report from a real computer is listed yet: yours would be the first.

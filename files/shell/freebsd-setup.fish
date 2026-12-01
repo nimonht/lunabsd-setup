@@ -1,7 +1,6 @@
 # Written by FreeBSD-setup: the ready-made fish setup (terminal style).
 # Turn it off for yourself:  terminal-style off
 # Your own settings go in ~/.config/fish/config.fish (it runs after this file).
-# Inspired by the Linux, another system and another system setups; written for FreeBSD.
 
 status is-interactive; or return
 set -l cfg ~/.config
@@ -53,12 +52,3 @@ function backup --description 'Copy a file to FILE.bak'
     cp -- $argv[1] $argv[1].bak
 end
 
-function apt --description 'FreeBSD uses pkg'
-    echo "FreeBSD uses pkg, not apt:"
-    echo "  pkg search NAME          find software"
-    echo "  doas pkg install NAME    install it"
-    echo "  sysup                    update everything"
-end
-function apt-get --wraps apt; apt $argv; end
-function pkgtool --wraps apt; apt $argv; end
-function dnf --wraps apt; apt $argv; end

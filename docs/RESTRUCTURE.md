@@ -17,8 +17,8 @@ test build is [lunabsd-hello](https://github.com/nimonht/lunabsd-hello)'s
 first commit. Step 5 is still to do.
 
 It is based on a map
-of how the parts of this repository depend on each other, FreeBSD's pkg
-documentation and source, and how Linux and another system organise theirs.
+of how the parts of this repository depend on each other, and on FreeBSD's pkg
+documentation and source.
 
 ## Why
 
@@ -27,12 +27,12 @@ documentation and source, and how Linux and another system organise theirs.
   carrying all the others, and CI runs everything for every change.
 - Installed systems get a copy of this repository at install time
   (`/usr/local/share/freebsd-setup`) and nothing updates it afterwards. Fixes
-  reach new installations only. Linux distributions solve this with their own
-  package repository; FreeBSD's `pkg` supports exactly the same thing.
+  reach new installations only. A package repository of LunaBSD's own solves
+  this, and FreeBSD's `pkg` supports exactly that.
 
 ## How updates will reach installed systems
 
-Like an extra repository in Linux's `pkgtool.conf`. An installed LunaBSD gets
+An installed LunaBSD gets an extra repository in `pkg`'s configuration,
 `/usr/local/etc/pkg/repos/LunaBSD.conf`:
 
 ```
@@ -100,8 +100,8 @@ the live image).
 - Root actions go through `pkexec` to a small helper with fixed verbs
   (`upgrade` runs `sysup`, `service-set NAME on|off` from a list,
   `install`/`remove` with checked package names), one polkit action per verb.
-  Never a root shell (Linux Hello runs `pkexec bash -c`, which polkit can
-  only allow or refuse as a whole).
+  Never a root shell: polkit can only allow or refuse `pkexec bash -c` as a
+  whole.
 - Progress: `pkg -o EVENT_PIPE=<fifo>` gives JSON events (download, progress
   ticks) for a real progress bar.
 - Apps: FreeBSD has no AppStream data, so a curated list (`apps.toml`) with
@@ -112,7 +112,7 @@ the live image).
 
 1. Commit the current work (Wi-Fi country, KDE fixes, live reports) on a
    branch; the split starts from a commit.
-2. Split into local repositories under `~/Projects/LunaBSD/`, each with its own
+2. Split into local repositories side by side in one folder, each with its own
    tests and CI; the ISO build fetches the others at pinned versions
    (a `components.conf` with repository and commit). Nothing is pushed until
    you say so.

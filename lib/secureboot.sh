@@ -4,16 +4,16 @@
 # lib/secureboot.py) and FreeBSD's own tools: efivar(8) reads and writes
 # UEFI variables, uefisign(8) signs, openssl(1) makes keys.
 #
-# The two ways, as Linux distributions do it:
+# The two ways:
 #   shim  Secure Boot is on with Microsoft's keys (almost every PC). A shim
-#         signed by Microsoft (Linux's) starts FreeBSD's loader.efi, which
-#         is signed with this computer's own key. The key is added once to
-#         shim's list (MOK): at the next start shim's MokManager asks to
-#         confirm it with a code. Linux's shim-signed and another tool work so.
-#   own   The firmware is in Setup Mode (its keys were cleared, as a key tool and
-#         Linux's guide ask). This computer's keys become the firmware's,
+#         signed by Microsoft starts FreeBSD's loader.efi, which is signed
+#         with this computer's own key. The key is added once to shim's list
+#         (MOK): at the next start shim's MokManager asks to confirm it with
+#         a code.
+#   own   The firmware is in Setup Mode (its keys were cleared in the
+#         firmware settings). This computer's keys become the firmware's,
 #         next to Microsoft's (Windows and graphics card firmware need
-#         those); no shim. What `a key tool enroll-keys --microsoft` does.
+#         those); no shim.
 # Either way FreeBSD's loader does not check the kernel (FreeBSD's default
 # build has no such check), so this keeps Secure Boot on rather than adding
 # a verified boot chain.
@@ -23,7 +23,7 @@ SB_DB_GUID=d719b2cb-3d3a-4596-a3bc-dad00e67656f
 SB_SHIM_GUID=605dab50-e046-4300-abb6-3dd810dd8b23
 SB_KEYS=/var/db/lunabsd-secureboot
 SB_SHARE=/usr/local/share/lunabsd/secureboot
-# the signed shim 16.1-7 (the build Linux's shim-signed package uses): signed
+# shim 16.1-7 (this build, from its publisher's build server): signed
 # by both Microsoft UEFI CA 2011 and Microsoft UEFI CA 2023, so it starts
 # on older PCs and on new ones that trust only the 2023 key. Checked by
 # hash before use.
@@ -77,7 +77,7 @@ sb_shim_ok() {
 		[ "$(sb_sha256 "$1/mmx64.efi")" = "$SB_MM_SHA256" ]
 }
 
-# sb_fetch_shim DIR   download Linux's signed shim into DIR (checked)
+# sb_fetch_shim DIR   download the Microsoft-signed shim into DIR (checked)
 sb_fetch_shim() {
 	sb_shim_ok "$1" && return 0
 	_sbt=$(mktemp -d)
