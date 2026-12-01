@@ -166,15 +166,29 @@ lunapkg_switch() {
 	return 1
 }
 
-# lunapkg_apps [LOG]   LunaBSD's desktop apps from the repository: LunaBSD
-# Hello (lunabsd-hello, which brings lunabsd-helper; Qt and polkit come from
-# FreeBSD's repository). 0: installed (now or before); 2: the repository does
-# not offer it (yet); 1: it could not be (switched off, not reachable, pkg failed).
+# lunapkg_apps [LOG]   LunaBSD's desktop apps from the repository, the ones
+# it offers and that are missing: LunaBSD Hello (lunabsd-hello) and LunaBSD
+# Software (lunabsd-packageinstaller); they bring lunabsd-helper, and Qt and
+# polkit come from FreeBSD's repository. 0: Hello is installed (now or
+# before); 2: the repository does not offer it (yet); 1: something could not
+# be installed (switched off, not reachable, pkg failed).
+LUNAPKG_APPS="lunabsd-hello lunabsd-packageinstaller"
 lunapkg_apps() {
 	_ll=${1:-/dev/null}
-	pkg info -e lunabsd-hello 2> /dev/null && return 0
+	_lwant=""
+	for _la in $LUNAPKG_APPS; do
+		pkg info -e "$_la" 2> /dev/null || _lwant="$_lwant $_la"
+	done
+	[ -n "$_lwant" ] || return 0
 	lunapkg_enabled && lunapkg_ready || return 1
-	[ -n "$(pkg rquery -r LunaBSD '%n' lunabsd-hello 2> /dev/null)" ] || return 2
-	env ASSUME_ALWAYS_YES=yes pkg install -y lunabsd-hello >> "$_ll" 2>&1 || return 1
-	pkg info -e lunabsd-hello 2> /dev/null
+	_loffer=""
+	for _la in $_lwant; do
+		[ -z "$(pkg rquery -r LunaBSD '%n' "$_la" 2> /dev/null)" ] || _loffer="$_loffer $_la"
+	done
+	if [ -n "$_loffer" ]; then
+		# shellcheck disable=SC2086 # one word per package
+		env ASSUME_ALWAYS_YES=yes pkg install -y $_loffer >> "$_ll" 2>&1 || return 1
+	fi
+	pkg info -e lunabsd-hello 2> /dev/null && return 0
+	return 2
 }
