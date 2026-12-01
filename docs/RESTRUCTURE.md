@@ -5,16 +5,25 @@ Status (2026-11-26): steps 1 and 2 are done, locally: five repositories
 composed into one tree by `tools/compose.sh`, pushed to GitHub on 2026-11-29.
 nimonht/LunaBSD is the project's front page (the website,
 https://nimonht.github.io/LunaBSD/, which shows this repository's README and
-docs) and issue tracker; the monorepo's last commit is tagged `monorepo-final`.
+docs) and issue tracker.
 
 Step 3 (2026-11-30): [lunabsd-pkg](https://github.com/nimonht/lunabsd-pkg)
 publishes `lunabsd-setup`, `lunabsd-branding` and `lunabsd-caelestia` as
 signed catalogues at https://nimonht.github.io/lunabsd-pkg/ (built, installed,
 upgraded and removed on FreeBSD 15.1 in its CI); installations switch their
 copy of the tree to them (`lib/lunapkg.sh`: the finish stage, and `sysup` on
-systems set up before). `lunabsd-settings` is still to do. Step 4: the cxx-qt
-test build is [lunabsd-hello](https://github.com/nimonht/lunabsd-hello)'s
-first commit. Step 5 is still to do.
+systems set up before). `lunabsd-settings` is still to do.
+
+Step 4 (2026-12-01): the apps, in Rust with Qt 6 and QML through cxx-qt:
+[lunabsd-hello](https://github.com/nimonht/lunabsd-hello) (LunaBSD Hello,
+the welcome app) and
+[lunabsd-packageinstaller](https://github.com/nimonht/lunabsd-packageinstaller)
+(LunaBSD Software). Their root work goes only through `lunabsd-helper`
+(`files/helper/`), started by pkexec, one polkit action per verb. lunabsd-pkg
+builds them for each package branch, and its tests install them on a fresh
+FreeBSD 15.1 and run real actions through pkexec (CI only: not yet on a real
+desktop, where the password window shows). The finish stage installs Hello
+on desktops. Step 5 is still to do.
 
 It is based on a map
 of how the parts of this repository depend on each other, and on FreeBSD's pkg
