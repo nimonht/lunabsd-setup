@@ -64,15 +64,6 @@ alias big="pkg query '%sb %n' | sort -n | tail -40"
 alias rip="pkg query '%t %n-%v' | sort -n | tail -100"
 alias jctl='doas dmesg -a | less'
 backup() { cp -- "$1" "$1.bak"; }
-apt() {
-	echo "FreeBSD uses pkg, not apt:"
-	echo "  pkg search NAME          find software"
-	echo "  doas pkg install NAME    install it"
-	echo "  sysup                    update everything"
-}
-apt-get() { apt; }
-pkgtool() { apt; }
-dnf() { apt; }
 
 # The system summary when the shell starts (terminal-style greeting-off).
 [[ -x /usr/local/libexec/fbs-terminal-greeting ]] && /usr/local/libexec/fbs-terminal-greeting

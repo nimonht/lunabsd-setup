@@ -1,6 +1,6 @@
 SSID/MESH ID    BSSID              CHAN RATE    S:N     INT CAPS
 a               xx:xx:xx:xx:xx:01   36   54M -60:-95   100 EPS  SSID<a> RATES<B2,B4,12,24> COUNTRY<US 1-13,20> RSN<v1 mc:AES-CCMP>
 b               xx:xx:xx:xx:xx:02   52   54M -60:-95   100 EPS  SSID<b> RATES<B2,B4,12,24> COUNTRY<US 1-13,20> RSN<v1 mc:AES-CCMP>
-c               xx:xx:xx:xx:xx:03    1   54M -60:-95   100 EPS  SSID<c> RATES<B2,B4,12,24> COUNTRY<VN 1-13,20> RSN<v1 mc:AES-CCMP>
-d               xx:xx:xx:xx:xx:04    6   54M -60:-95   100 EPS  SSID<d> RATES<B2,B4,12,24> COUNTRY<VN 1-13,20> RSN<v1 mc:AES-CCMP>
-e with space    xx:xx:xx:xx:xx:05    6   54M -60:-95   100 EPS  SSID<e with space> RATES<B2,B4,12,24> COUNTRY<VN 1-13,20> RSN<v1 mc:AES-CCMP>
+c               xx:xx:xx:xx:xx:03    1   54M -60:-95   100 EPS  SSID<c> RATES<B2,B4,12,24> COUNTRY<DE 1-13,20> RSN<v1 mc:AES-CCMP>
+d               xx:xx:xx:xx:xx:04    6   54M -60:-95   100 EPS  SSID<d> RATES<B2,B4,12,24> COUNTRY<DE 1-13,20> RSN<v1 mc:AES-CCMP>
+e with space    xx:xx:xx:xx:xx:05    6   54M -60:-95   100 EPS  SSID<e with space> RATES<B2,B4,12,24> COUNTRY<DE 1-13,20> RSN<v1 mc:AES-CCMP>

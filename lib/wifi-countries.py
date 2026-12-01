@@ -2,9 +2,9 @@
 """lib/wifi-countries.py - write lib/wifi-countries.txt: for each country, the
 FreeBSD Wi-Fi regulatory domain (regdomain.xml) to use with it.
 
-FreeBSD's own table (regdomain.xml) is old in places: it gives a country
-"APAC2", which has 2.4 GHz channels 1-11 only, while the country allows 1-13
-(and a real laptop's networks sat on channel 13). Linux's database
+FreeBSD's own table (regdomain.xml) is out of date for some countries: it
+gives them fewer channels than they allow (for example 2.4 GHz channels 1-11
+where the country allows 1-13). Linux's database
 (wireless-regdb, db.txt) is kept up to date. For every country both know,
 this picks the FreeBSD domain that:
   - allows no channel the country does not allow (every 20 MHz channel of the
