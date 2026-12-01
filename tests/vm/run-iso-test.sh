@@ -21,8 +21,8 @@
 #                           (default: the limine package's, or downloaded
 #                           from the Limine project)
 #   LIMINE_ENROLL=yes       DISK_SETUP=dualboot with Limine checking its menu
-#                           file against an enrolled checksum, as Linux
-#                           sets it up (needs the limine tool and b2sum): the
+#                           file against an enrolled checksum, as some Linux
+#                           systems set it up (needs the limine tool and b2sum): the
 #                           installer must leave limine.conf alone, and
 #                           Limine must still start afterwards
 #

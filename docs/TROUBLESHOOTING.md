@@ -27,8 +27,9 @@ Start here:
 ## The LunaBSD USB stick
 
 - **The stick does not appear in the boot menu, or "no bootable device".**
-  Write the ISO again with a USB image writer in *DD image* mode or with a USB image writer (ISO
-  mode in a USB image writer copies files and loses the boot code).
+  Write the ISO again with a USB image writer in raw (*DD image*) mode, or
+  with `dd` (README, *Write the USB stick*). A mode that copies the ISO's
+  files loses the boot code.
 - **A blue screen: "Verification failed: (0x1A) Security Violation".** Secure
   Boot is on and this computer does not know the stick's key yet: press OK,
   then any key, and enroll `ENROLL_THIS_KEY_IN_MOKMANAGER.cer` from the stick
@@ -118,7 +119,7 @@ code. If Windows uses BitLocker, switching Secure Boot off makes it ask for
 its recovery key once; see [DUAL-BOOT.md](DUAL-BOOT.md#windows).
 
 **Limine stops with "CHECKSUM MISMATCH FOR CONFIG FILE"** (installed with an
-older FreeBSD-setup, next to Linux or another Linux whose Limine checks its
+older FreeBSD-setup, next to a Linux system whose Limine checks its
 menu file against an enrolled checksum): the installer added FreeBSD to
 `limine.conf`, which no longer matches. Nothing is lost, and no live USB is
 needed:
@@ -202,7 +203,7 @@ cat $XDG_RUNTIME_DIR/hypr-session.log   # Hyprland
 - **No `/dev/dri`**: the graphics driver did not load. `doas dmesg | tail -40`
   shows why. Missing firmware: `doas fwget`. Then `doas freebsd-setup drivers`.
 - **In a virtual machine**: expected. KDE Plasma 6 and Hyprland need a 3D
-  graphics driver that FreeBSD does not have for VirtualBox, VMware or QEMU.
+  graphics driver that FreeBSD does not have for virtual machines.
 - **NVIDIA desktop, black screen**: check that `nvidia-driver*`,
   `nvidia-kmod*` and `nvidia-drm*` are the same version (`pkg info | grep nvidia`)
   and that `hw.nvidiadrm.modeset="1"` is in `/boot/loader.conf`.

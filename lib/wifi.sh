@@ -22,8 +22,8 @@
 #
 # The regulatory domain for a country comes from wifi-countries.txt (made by
 # wifi-countries.py from Linux's up-to-date database), because FreeBSD's own
-# table is old in places: a country gets 2.4 GHz channels 1-11 there, while
-# the country allows 1-13.
+# table is out of date for some countries (fewer channels than they allow,
+# e.g. 2.4 GHz channels 1-11 where the country allows 1-13).
 
 WIFI_REGDOMAIN_XML=${WIFI_REGDOMAIN_XML:-/etc/regdomain.xml}
 WIFI_ZONETAB=${WIFI_ZONETAB:-/usr/share/zoneinfo/zone.tab}

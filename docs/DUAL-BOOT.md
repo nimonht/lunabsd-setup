@@ -77,12 +77,12 @@ erased.
 - Big Windows updates sometimes put Windows first in the boot order again.
   Fix it in the firmware setup or with `doas efibootmgr -o ...` from FreeBSD.
 
-## Linux with Limine (e.g. Linux)
+## Linux with Limine
 
 Limine can protect its menu file: a checksum of `limine.conf` is enrolled into
 the Limine program on the EFI partition, and Limine then refuses to start
 ("CHECKSUM MISMATCH FOR CONFIG FILE") if the file changes by even one byte.
-Linux does this by default (`ENABLE_ENROLL_LIMINE_CONFIG=yes` in
+Some Linux systems do this by default (`ENABLE_ENROLL_LIMINE_CONFIG=yes` in
 `/etc/default/limine`). The installer looks for an enrolled checksum in every
 Limine program on the EFI partition:
 
@@ -91,8 +91,9 @@ Limine program on the EFI partition:
 - Enrolled, or it cannot tell: it leaves `limine.conf` alone. FreeBSD
   starts from the firmware boot menu until you add the entry from Linux.
 
-Either way, the supported way to add the entry on Linux is its own command,
-which also enrolls the new checksum. Run it once from Linux:
+Either way, the supported way to add the entry is the Linux system's own
+command, if it has one: it also enrolls the new checksum. Where the
+`limine-entry-tool` command exists, run it once from Linux:
 
 ```sh
 sudo limine-entry-tool --add-efi FreeBSD /boot/EFI/freebsd/loader.efi --comment FreeBSD --overwrite
@@ -117,12 +118,12 @@ if you use Secure Boot):
 sudo limine enroll-config /boot/EFI/BOOT/BOOTX64.EFI "$(b2sum /boot/limine.conf | cut -d' ' -f1)"
 ```
 
-## Linux with GRUB (Linux, Linux, Linux, Linux, Linux...)
+## Linux with GRUB
 
 GRUB's menu is generated on Linux, so add FreeBSD from there. Add this to
 `/etc/grub.d/40_custom` (append to it; keep its first two lines, `#!/bin/sh` and
 `exec tail -n +3 $0`). The first two lines below show the GRUB menu even when
-your distribution hides it because only one system was installed:
+your Linux system hides it because only one system was installed:
 
 ```
 set timeout_style=menu
@@ -135,9 +136,10 @@ menuentry "FreeBSD" {
 }
 ```
 
-Then regenerate the menu:
-`sudo update-grub` (Linux/Linux/Linux), `sudo grub2-mkconfig -o /boot/grub2/grub.cfg`
-(Linux/Linux), or `sudo grub-mkconfig -o /boot/grub/grub.cfg` (Linux).
+Then regenerate the menu with the command your Linux system has:
+`sudo update-grub`, or `sudo grub2-mkconfig -o /boot/grub2/grub.cfg` (when GRUB
+lives in `/boot/grub2`), or `sudo grub-mkconfig -o /boot/grub/grub.cfg` (when it
+lives in `/boot/grub`).
 
 `os-prober` does not detect FreeBSD's EFI loader, so the custom entry is needed.
 
@@ -152,10 +154,10 @@ title   FreeBSD
 efi     /EFI/freebsd/loader.efi
 ```
 
-On Linux or Linux with sdboot-manage: if FreeBSD disappears from the menu
-after a Linux kernel update, open `/etc/sdboot-manage.conf`, set
-`REMOVE_EXISTING="no"`, and create the file above again. Until then, start
-FreeBSD from the firmware boot menu.
+On a Linux system that manages systemd-boot with `sdboot-manage`: if FreeBSD
+disappears from the menu after a Linux kernel update, open
+`/etc/sdboot-manage.conf`, set `REMOVE_EXISTING="no"`, and create the file
+above again. Until then, start FreeBSD from the firmware boot menu.
 
 ## FreeBSD's own boot menu
 
@@ -185,8 +187,8 @@ From the other system:
    GParted, then grow a neighbouring partition into the space.
 2. Delete the folder `EFI/freebsd` from the EFI partition.
 3. Remove the FreeBSD entry: the `/FreeBSD` block in `limine.conf` (if your
-   Limine checks an enrolled checksum, as on Linux, enroll the new checksum
-   afterwards as shown above, or Limine stops starting),
+   Limine checks an enrolled checksum, enroll the new checksum afterwards as
+   shown in *Linux with Limine*, or Limine stops starting),
    `loader/entries/A-freebsd.conf`, or your GRUB `40_custom` entry.
 4. Remove the firmware entry: `sudo efibootmgr` lists them,
    `sudo efibootmgr -b <number> -B` deletes one (Linux), or use the firmware

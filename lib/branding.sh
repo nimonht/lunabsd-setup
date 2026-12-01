@@ -7,7 +7,7 @@
 #
 # Needs REPO_DIR (this repository) and distro.conf already read. Only files
 # carrying the marker "Written by FreeBSD-setup" (or new ones) are written;
-# a file of a user's own with the same name is left alone.
+# a file of the owner's own with the same name is left alone.
 
 # _br_put SRC DEST [MODE]   copy, unless DEST is someone else's file
 _br_put() {
@@ -59,7 +59,7 @@ branding_apply() {
 	# KDE's "About this System". The kinfocenter package puts FreeBSD's in
 	# /usr/local/etc/xdg, which Plasma reads before /etc/xdg
 	# (startplasma: XDG_CONFIG_DIRS=/usr/local/etc/xdg:/etc/xdg), so the
-	# About page said "FreeBSD 0.1" (seen on a real laptop). [$i] locks our
+	# About page said "FreeBSD 0.1" (seen on real hardware). [$i] locks our
 	# entries (KDE's "immutable"): files read after this one cannot change
 	# them, and the package's file stays untouched.
 	mkdir -p "$_r/etc/xdg"

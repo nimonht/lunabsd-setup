@@ -8,7 +8,7 @@ FBS_LIB="$HERE/../lib"
 export FBS_LIB
 # fixture | text | basic | session | driver | words in the reason
 CASES='amd-desktop|||plasma|amdgpu|
-laptop-a|||plasma|i915kms|
+thinkpad-t480-mx150|||plasma|i915kms|
 legion-amd-nvidia|||plasma|amdgpu|
 lunar-lake|||installer|none|xe
 macbook-broadcom|||plasma|i915kms|

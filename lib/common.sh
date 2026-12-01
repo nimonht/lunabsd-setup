@@ -260,7 +260,7 @@ sddm_pam_enable() {
 
 # limine_locked ESP_DIR   true when limine.conf on this EFI partition must
 # not be changed: a Limine binary there carries an enrolled checksum of it
-# (Linux enrolls one by default), and Limine refuses to start ("CHECKSUM
+# (some Linux systems enroll one by default), and Limine refuses to start ("CHECKSUM
 # MISMATCH FOR CONFIG FILE") once the file differs by a single byte. Also
 # true when no Limine binary could be checked at all: when in doubt, leave
 # the other system's boot menu alone.

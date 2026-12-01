@@ -6,7 +6,7 @@
 #   secureboot            what the firmware and this system do now
 #   secureboot enable     set it up on a system installed with Secure Boot
 #                         off: this computer's key, the signed boot loader
-#                         and Linux's Microsoft-signed shim; at the next
+#                         and a Microsoft-signed shim; at the next
 #                         start a blue screen asks to confirm the key with
 #                         a code (or, in Setup Mode, the keys are enrolled)
 #   secureboot refresh    sign FreeBSD's boot loader again after an update
@@ -47,7 +47,7 @@ cmd_status() {
 	mode_read
 	case "$MODE" in
 	shim)
-		echo "This system: starts through shim (Linux's, signed by Microsoft) and a loader signed with this computer's key"
+		echo "This system: starts through shim (signed by Microsoft) and a loader signed with this computer's key"
 		if sb_mok_has "$SB_KEYS/db.cer"; then echo "Key:         confirmed (in shim's MOK list)"
 		elif [ -n "$(sb_var "$SB_SHIM_GUID-MokNew")" ]; then echo "Key:         waiting to be confirmed at the next start (blue screen, Enroll MOK)"
 		else echo "Key:         not confirmed: run  doas secureboot enable  for a new code"; fi ;;
@@ -90,7 +90,7 @@ cmd_enable() {
 	esp_ready
 	sb_keys "$SB_KEYS" "$(hostname -s)" || die "could not create this computer's keys"
 	if [ "$_plan" = shim ]; then
-		say "getting Linux's Microsoft-signed shim"
+		say "getting the Microsoft-signed shim"
 		sb_fetch_shim "$SB_SHARE" || die "could not get the shim (internet connection?)"
 	fi
 	sb_sign_loader "$SB_KEYS" /boot/loader.efi "$SB_KEYS/loader.efi" || die "could not sign the boot loader"
