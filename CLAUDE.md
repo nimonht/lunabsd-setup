@@ -291,15 +291,19 @@ fetch -qo- https://raw.githubusercontent.com/nimonht/lunabsd-setup/BRANCH/bootst
   (`sysup`, `snap`, ... in /usr/local/{s,}bin) are still copies: a package
   update reaches them only when their stage runs again.
 - **LunaBSD's apps** (lunabsd-pkg builds them, per package branch, against
-  that branch's Qt): the finish stage installs `lunabsd-hello` on desktops
-  (`lunapkg_apps`; it brings `lunabsd-helper`, the package of
+  that branch's Qt): the finish stage installs `lunabsd-hello` and
+  `lunabsd-packageinstaller` on desktops (`lunapkg_apps`, whichever the
+  repository offers; they bring `lunabsd-helper`, the package of
   `files/helper/`, which nothing else installs), and writes the XDG
   autostart entry `files/desktop/lunabsd-hello.desktop` (marker). Hyprland
   runs no XDG autostart: `hypr-user.lua` (Caelestia) runs `lunabsd-hello
   --autostart`, which quits at once when "Show at start" is off (the user's
   `~/.config/autostart` entry, `Hidden=true`, wins over ours). Plain
   Hyprland (no Caelestia) starts no polkit agent, so pkexec cannot ask for a
-  password there (Hello says so). `lunabsd-helper` must not depend on
+  password there (Hello says so). A service the helper switches on is a
+  daemon that keeps whatever it was given as output open for as long as it
+  runs: the helper sends service output through a file, and the apps stop
+  reading at the helper's `done` line. `lunabsd-helper` must not depend on
   `lunabsd-setup`: installing the apps would then put the package over a
   plain copy newer than it.
 - **Never change another system's boot files unless it is known to be safe.**
